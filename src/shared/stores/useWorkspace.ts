@@ -16,28 +16,34 @@ import {
   DEFAULT_SETTINGS,
   DEFAULT_SYNC_SETTINGS,
 } from "@shared/api/seed";
-import type {
-  AppInfo,
-  BlockType,
-  BookmarkItem,
-  CalendarEvent,
-  EventColor,
-  HabitItem,
-  NoteBlock,
-  NoteFolder,
-  NotePage,
-  Priority,
-  PromptSnippet,
-  RssArticle,
-  RssFeed,
-  StorageStatus,
-  TaskItem,
-  TaskStatus,
-  UserSettings,
-  WorkspaceSnapshot,
+import {
+  isValidColorPalette,
+  type AppInfo,
+  type BlockType,
+  type BookmarkItem,
+  type CalendarEvent,
+  type ColorPalette,
+  type EventColor,
+  type HabitItem,
+  type NoteBlock,
+  type NoteFolder,
+  type NotePage,
+  type Priority,
+  type PromptSnippet,
+  type RssArticle,
+  type RssFeed,
+  type StorageStatus,
+  type TaskItem,
+  type TaskStatus,
+  type UserSettings,
+  type WorkspaceSnapshot,
 } from "@shared/types/workspace";
 import { createId, getTodayISO } from "@shared/utils/date";
 import { createTranslator } from "@shared/i18n";
+
+function normalizePalette(palette: unknown): ColorPalette {
+  return isValidColorPalette(palette) ? palette : "porcelain";
+}
 
 export function useWorkspace() {
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
@@ -85,9 +91,11 @@ export function useWorkspace() {
   const settings: UserSettings = {
     ...DEFAULT_SETTINGS,
     ...(workspace.settings ?? {}),
+    palette: normalizePalette(workspace.settings?.palette),
     sync: {
       ...DEFAULT_SYNC_SETTINGS,
       ...(workspace.settings?.sync ?? {}),
+      conflictPolicy: "lww",
     },
   };
 
@@ -98,7 +106,7 @@ export function useWorkspace() {
     } else {
       root.classList.remove("dark");
     }
-    root.dataset.palette = settings.palette ?? "porcelain";
+    root.dataset.palette = normalizePalette(settings.palette);
   }, [settings.theme, settings.palette]);
 
   const commit = useCallback((updater: (prev: WorkspaceSnapshot) => WorkspaceSnapshot) => {
@@ -149,11 +157,13 @@ export function useWorkspace() {
 
   const updateTask = useCallback(
     (taskId: string, patch: Partial<TaskItem>) => {
+      const now = Date.now();
+      const dev = workspace.deviceId ?? getOrCreateDeviceId();
       commit((prev) => ({
         ...prev,
         tasks: prev.tasks.map((t) => {
           if (t.id !== taskId) return t;
-          const next = { ...t, ...patch, updatedAt: Date.now() };
+          const next = { ...t, ...patch, updatedAt: now, deviceId: dev };
           if (patch.status !== undefined) {
             next.completed = patch.status === "done";
           } else if (patch.completed !== undefined) {
@@ -163,21 +173,27 @@ export function useWorkspace() {
         }),
       }));
     },
-    [commit]
+    [commit, workspace.deviceId]
   );
 
   const deleteTask = useCallback(
     (taskId: string) => {
+      const now = Date.now();
       commit((prev) => {
         const target = prev.tasks.find((t) => t.id === taskId);
         if (target) pushUndo(target.title, prev);
         return {
           ...prev,
           tasks: prev.tasks.filter((t) => t.id !== taskId),
-          events: prev.events.map((ev) => ({
-            ...ev,
-            linkedTaskIds: ev.linkedTaskIds.filter((id) => id !== taskId),
-          })),
+          events: prev.events.map((ev) =>
+            ev.linkedTaskIds.includes(taskId)
+              ? {
+                  ...ev,
+                  linkedTaskIds: ev.linkedTaskIds.filter((id) => id !== taskId),
+                  updatedAt: now,
+                }
+              : ev
+          ),
         };
       });
     },
@@ -196,14 +212,16 @@ export function useWorkspace() {
 
   const updateEvent = useCallback(
     (eventId: string, patch: Partial<CalendarEvent>) => {
+      const now = Date.now();
+      const dev = workspace.deviceId ?? getOrCreateDeviceId();
       commit((prev) => ({
         ...prev,
         events: prev.events.map((ev) =>
-          ev.id === eventId ? { ...ev, ...patch, updatedAt: Date.now() } : ev
+          ev.id === eventId ? { ...ev, ...patch, updatedAt: now, deviceId: dev } : ev
         ),
       }));
     },
-    [commit]
+    [commit, workspace.deviceId]
   );
 
   const deleteEvent = useCallback(
@@ -269,6 +287,8 @@ export function useWorkspace() {
 
   const toggleHabitDate = useCallback(
     (habitId: string, dateISO: string = getTodayISO()) => {
+      const now = Date.now();
+      const dev = workspace.deviceId ?? getOrCreateDeviceId();
       commit((prev) => ({
         ...prev,
         habits: prev.habits.map((h) => {
@@ -279,12 +299,13 @@ export function useWorkspace() {
             completedDates: exists
               ? h.completedDates.filter((d) => d !== dateISO)
               : [...h.completedDates, dateISO],
-            updatedAt: Date.now(),
+            updatedAt: now,
+            deviceId: dev,
           };
         }),
       }));
     },
-    [commit]
+    [commit, workspace.deviceId]
   );
 
   const deleteHabit = useCallback(
@@ -324,13 +345,19 @@ export function useWorkspace() {
         deviceId: dev,
         blocks:
           initialBlocks && initialBlocks.length > 0
-            ? initialBlocks
+            ? initialBlocks.map((b) => ({
+                ...b,
+                updatedAt: b.updatedAt ?? now,
+                deletedAt: b.deletedAt ?? null,
+                deviceId: b.deviceId ?? dev,
+              }))
             : [
                 {
                   id: createId("b"),
                   blockType: "h1",
                   content: title,
                   updatedAt: now,
+                  deletedAt: null,
                   deviceId: dev,
                 },
                 {
@@ -338,6 +365,7 @@ export function useWorkspace() {
                   blockType: "paragraph",
                   content: "",
                   updatedAt: now,
+                  deletedAt: null,
                   deviceId: dev,
                 },
               ],
@@ -350,14 +378,18 @@ export function useWorkspace() {
 
   const toggleNoteFavorite = useCallback(
     (noteId: string) => {
+      const now = Date.now();
+      const dev = workspace.deviceId ?? getOrCreateDeviceId();
       commit((prev) => ({
         ...prev,
         notes: prev.notes.map((n) =>
-          n.id === noteId ? { ...n, isFavorite: !n.isFavorite } : n
+          n.id === noteId
+            ? { ...n, isFavorite: !n.isFavorite, lastOpenedAt: now, deviceId: dev }
+            : n
         ),
       }));
     },
-    [commit]
+    [commit, workspace.deviceId]
   );
 
   const touchNoteOpened = useCallback(
@@ -375,14 +407,18 @@ export function useWorkspace() {
 
   const moveNoteToFolder = useCallback(
     (noteId: string, folderId: string | null) => {
+      const now = Date.now();
+      const dev = workspace.deviceId ?? getOrCreateDeviceId();
       commit((prev) => ({
         ...prev,
         notes: prev.notes.map((n) =>
-          n.id === noteId ? { ...n, folderId } : n
+          n.id === noteId
+            ? { ...n, folderId, lastOpenedAt: now, deviceId: dev }
+            : n
         ),
       }));
     },
-    [commit]
+    [commit, workspace.deviceId]
   );
 
   const addFolder = useCallback(
@@ -404,11 +440,12 @@ export function useWorkspace() {
 
   const deleteFolder = useCallback(
     (folderId: string) => {
+      const now = Date.now();
       commit((prev) => ({
         ...prev,
         folders: (prev.folders ?? DEFAULT_FOLDERS).filter((f) => f.id !== folderId),
         notes: prev.notes.map((n) =>
-          n.folderId === folderId ? { ...n, folderId: null } : n
+          n.folderId === folderId ? { ...n, folderId: null, lastOpenedAt: now } : n
         ),
       }));
     },
@@ -566,14 +603,51 @@ export function useWorkspace() {
 
   const updateNotePage = useCallback(
     (noteId: string, patch: Partial<NotePage>) => {
+      const now = Date.now();
+      const dev = workspace.deviceId ?? getOrCreateDeviceId();
       commit((prev) => ({
         ...prev,
-        notes: prev.notes.map((n) =>
-          n.id === noteId ? { ...n, ...patch, updatedAt: getTodayISO() } : n
-        ),
+        notes: prev.notes.map((n) => {
+          if (n.id !== noteId) return n;
+          let nextBlocks = n.blocks;
+          if (patch.blocks) {
+            const prevBlockMap = new Map(n.blocks.map((b) => [b.id, b]));
+            nextBlocks = patch.blocks.map((b) => {
+              const old = prevBlockMap.get(b.id);
+              const changed =
+                !old ||
+                old.blockType !== b.blockType ||
+                old.content !== b.content ||
+                old.checked !== b.checked ||
+                old.linkedEntityId !== b.linkedEntityId;
+              if (changed) {
+                return {
+                  ...b,
+                  updatedAt: now,
+                  deletedAt: b.deletedAt ?? null,
+                  deviceId: dev,
+                };
+              }
+              return {
+                ...b,
+                updatedAt: b.updatedAt ?? old.updatedAt ?? now,
+                deletedAt: b.deletedAt ?? old.deletedAt ?? null,
+                deviceId: b.deviceId ?? old.deviceId ?? dev,
+              };
+            });
+          }
+          return {
+            ...n,
+            ...patch,
+            blocks: nextBlocks,
+            updatedAt: getTodayISO(),
+            lastOpenedAt: now,
+            deviceId: dev,
+          };
+        }),
       }));
     },
-    [commit]
+    [commit, workspace.deviceId]
   );
 
   const deleteNotePage = useCallback(
@@ -592,19 +666,29 @@ export function useWorkspace() {
 
   const appendNoteBlock = useCallback(
     (noteId: string, blockType: BlockType, content = "", linkedEntityId?: string) => {
+      const now = Date.now();
+      const dev = workspace.deviceId ?? getOrCreateDeviceId();
       const block: NoteBlock = {
         id: createId("b"),
         blockType,
         content,
         checked: blockType === "todo" ? false : undefined,
         linkedEntityId,
-        ...stamp(),
+        updatedAt: now,
+        deletedAt: null,
+        deviceId: dev,
       };
       commit((prev) => ({
         ...prev,
         notes: prev.notes.map((n) =>
           n.id === noteId
-            ? { ...n, updatedAt: getTodayISO(), blocks: [...n.blocks, block] }
+            ? {
+                ...n,
+                updatedAt: getTodayISO(),
+                lastOpenedAt: now,
+                deviceId: dev,
+                blocks: [...n.blocks, block],
+              }
             : n
         ),
       }));
@@ -666,14 +750,16 @@ export function useWorkspace() {
 
   const updateBookmark = useCallback(
     (id: string, patch: Partial<BookmarkItem>) => {
+      const now = Date.now();
+      const dev = workspace.deviceId ?? getOrCreateDeviceId();
       commit((prev) => ({
         ...prev,
         bookmarks: (prev.bookmarks ?? DEFAULT_BOOKMARKS).map((b) =>
-          b.id === id ? { ...b, ...patch, updatedAt: Date.now() } : b
+          b.id === id ? { ...b, ...patch, updatedAt: now, deviceId: dev } : b
         ),
       }));
     },
-    [commit]
+    [commit, workspace.deviceId]
   );
 
   const deleteBookmark = useCallback(
@@ -745,14 +831,16 @@ export function useWorkspace() {
 
   const updatePrompt = useCallback(
     (id: string, patch: Partial<PromptSnippet>) => {
+      const now = Date.now();
+      const dev = workspace.deviceId ?? getOrCreateDeviceId();
       commit((prev) => ({
         ...prev,
         prompts: (prev.prompts ?? DEFAULT_PROMPTS).map((p) =>
-          p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p
+          p.id === id ? { ...p, ...patch, updatedAt: now, deviceId: dev } : p
         ),
       }));
     },
-    [commit]
+    [commit, workspace.deviceId]
   );
 
   const deletePrompt = useCallback(
@@ -772,16 +860,18 @@ export function useWorkspace() {
 
   const bumpPromptUsage = useCallback(
     (id: string) => {
+      const now = Date.now();
+      const dev = workspace.deviceId ?? getOrCreateDeviceId();
       commit((prev) => ({
         ...prev,
         prompts: (prev.prompts ?? DEFAULT_PROMPTS).map((p) =>
           p.id === id
-            ? { ...p, usageCount: (p.usageCount ?? 0) + 1, updatedAt: Date.now() }
+            ? { ...p, usageCount: (p.usageCount ?? 0) + 1, updatedAt: now, deviceId: dev }
             : p
         ),
       }));
     },
-    [commit]
+    [commit, workspace.deviceId]
   );
 
   const importPrompts = useCallback(
@@ -857,10 +947,12 @@ export function useWorkspace() {
           ...DEFAULT_SETTINGS,
           ...(prev.settings ?? {}),
           ...patch,
+          palette: normalizePalette(patch.palette ?? prev.settings?.palette),
           sync: {
             ...DEFAULT_SYNC_SETTINGS,
             ...(prev.settings?.sync ?? {}),
             ...(patch.sync ?? {}),
+            conflictPolicy: "lww",
           },
         },
       }));
@@ -875,9 +967,11 @@ export function useWorkspace() {
         settings: {
           ...DEFAULT_SETTINGS,
           ...(next.settings ?? {}),
+          palette: normalizePalette(next.settings?.palette),
           sync: {
             ...DEFAULT_SYNC_SETTINGS,
             ...(next.settings?.sync ?? {}),
+            conflictPolicy: "lww",
           },
         },
       }));

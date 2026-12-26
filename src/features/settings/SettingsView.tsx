@@ -42,7 +42,6 @@ import {
   type ExtensionTemplateId,
 } from "@shared/api/tauriBridge";
 import { COLOR_PALETTES } from "@shared/theme/palettes";
-import { SelectMenu } from "@shared/components/SelectMenu";
 import { MoreMenu } from "@shared/components/MoreMenu";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type {
@@ -52,7 +51,6 @@ import type {
   Locale,
   McpServerConfig,
   SyncChannel,
-  SyncConflictPolicy,
   WorkspaceSnapshot,
 } from "@shared/types/workspace";
 import { createId } from "@shared/utils/date";
@@ -117,7 +115,7 @@ export function SettingsView({ store }: SettingsViewProps) {
     endpoint: "",
     username: "",
     folderPath: "",
-    conflictPolicy: "keep_copy" as SyncConflictPolicy,
+    conflictPolicy: "lww" as const,
     autoSyncMinutes: 5,
   };
 
@@ -148,11 +146,11 @@ export function SettingsView({ store }: SettingsViewProps) {
     flash(
       extPerm === "ask_write"
         ? isZh
-          ? "已添加（含写权限，默认关闭，请手动开启）"
+          ? "已添加（涉及写入，默认关闭，确认后再开启）"
           : "Added (disabled by default for write safety)"
         : isZh
-          ? "已加入扩展白名单"
-          : "Added to extension whitelist"
+          ? "已添加到已连接工具"
+          : "Added to connected tools"
     );
   };
 
@@ -216,7 +214,7 @@ export function SettingsView({ store }: SettingsViewProps) {
 
   const handleRunExtensionClick = (srv: McpServerConfig) => {
     if (!srv.enabled) {
-      flash(isZh ? "请先开启该扩展开关" : "Enable this extension first");
+      flash(isZh ? "请先开启该工具" : "Enable this tool first");
       return;
     }
     if ((srv.permission ?? "readonly") === "ask_write") {
@@ -260,8 +258,8 @@ export function SettingsView({ store }: SettingsViewProps) {
             });
             flash(
               isZh
-                ? `已导入 ${added.length} 个 MCP（默认关闭，请核对后开启）`
-                : `Imported ${added.length} MCP servers (disabled by default)`
+                ? `已导入 ${added.length} 个外部工具（默认关闭，核对后再开启）`
+                : `Imported ${added.length} tools (disabled by default)`
             );
             return;
           }
@@ -483,10 +481,10 @@ export function SettingsView({ store }: SettingsViewProps) {
       flash(
         exists
           ? isZh
-            ? `「${meta.name}」已在白名单中`
-            : `${meta.name} is already added`
+            ? `「${meta.name}」已在已连接工具中`
+            : `${meta.name} is already connected`
           : isZh
-            ? `已添加「${meta.name}」到白名单（${meta.defaultEnabled ? "已启用" : "默认关闭，请核对后开启"}）`
+            ? `已添加「${meta.name}」到已连接工具（${meta.defaultEnabled ? "已启用" : "默认关闭，确认后再开启"}）`
             : `Added ${meta.name} (${meta.defaultEnabled ? "enabled" : "disabled by default"})`
       );
     }
@@ -524,7 +522,7 @@ export function SettingsView({ store }: SettingsViewProps) {
     a.download = "all-set-backup.json";
     a.click();
     URL.revokeObjectURL(url);
-    flash(isZh ? "已导出脱敏备份（不含密钥）" : "Backup exported (keys stripped)");
+    flash(isZh ? "已导出备份文件（不含私密密钥）" : "Backup exported (keys stripped)");
   };
 
   const handleImportIcs = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -663,14 +661,25 @@ export function SettingsView({ store }: SettingsViewProps) {
       {activeTab === "appearance" && (
         <div className="space-y-5">
           <section className="as-card rounded-2xl p-5">
-            <h3 className="text-sm font-semibold">
-              {isZh ? "主题色" : "Color Theme"}
-            </h3>
-            <div className="mt-3.5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-sm font-semibold">
+                {isZh ? "主题色" : "Color Theme"}
+              </h3>
+              <span
+                className="text-[11px]"
+                style={{ color: "var(--as-ink-muted)" }}
+              >
+                {isZh
+                  ? "5 套精选质感配色，浅色与深色皆可独立搭配"
+                  : "5 curated palettes crafted for both light & dark modes"}
+              </span>
+            </div>
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {COLOR_PALETTES.map((pal) => {
                 const active = (settings.palette ?? "porcelain") === pal.id;
                 const swatches =
                   settings.theme === "dark" ? pal.swatchesDark : pal.swatchesLight;
+                const subtitle = isZh ? pal.taglineZh : pal.taglineEn;
                 return (
                   <button
                     key={pal.id}
@@ -682,30 +691,58 @@ export function SettingsView({ store }: SettingsViewProps) {
                         ? {
                             borderColor: "var(--as-accent)",
                             backgroundColor: "var(--as-accent-soft)",
+                            boxShadow: "0 0 0 1px var(--as-accent-border)",
                           }
-                        : { borderColor: "var(--as-border)" }
+                        : {
+                            borderColor: "var(--as-border)",
+                            backgroundColor: "var(--as-surface)",
+                          }
                     }
-                    className="flex items-center justify-between gap-2 rounded-xl border px-3.5 py-3 text-left transition hover:border-[var(--as-border-strong)]"
+                    className="group relative flex flex-col justify-between gap-3 rounded-2xl border p-3.5 text-left transition duration-150 hover:border-[var(--as-border-strong)]"
                   >
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-xs font-semibold">
-                        {isZh ? pal.nameZh : pal.nameEn}
-                      </span>
-                      {active && (
-                        <Check
-                          className="h-3.5 w-3.5 shrink-0"
-                          style={{ color: "var(--as-accent)" }}
-                        />
-                      )}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-[13px] font-semibold tracking-tight">
+                            {isZh ? pal.nameZh : pal.nameEn}
+                          </span>
+                          {active && (
+                            <span
+                              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
+                              style={{
+                                backgroundColor: "var(--as-accent)",
+                                color: "var(--as-accent-fg)",
+                              }}
+                            >
+                              <Check className="h-2.5 w-2.5 stroke-[2.75]" />
+                            </span>
+                          )}
+                        </div>
+                        <p
+                          className="mt-1 line-clamp-1 text-[11px] leading-relaxed"
+                          style={{ color: "var(--as-ink-muted)" }}
+                        >
+                          {subtitle}
+                        </p>
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {swatches.slice(0, 3).map((hex, i) => (
-                        <span
-                          key={i}
-                          className="h-3.5 w-3.5 rounded-full border border-black/15"
-                          style={{ backgroundColor: hex }}
-                        />
-                      ))}
+
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <div className="flex items-center -space-x-1">
+                        {swatches.map((hex, i) => (
+                          <span
+                            key={i}
+                            className="h-4 w-4 rounded-full border border-black/15 shadow-xs transition-transform group-hover:scale-105"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                      <span
+                        className="h-1.5 w-10 rounded-full opacity-80"
+                        style={{
+                          background: `linear-gradient(90deg, ${swatches[1]} 0%, ${swatches[2]} 100%)`,
+                        }}
+                      />
                     </div>
                   </button>
                 );
@@ -874,7 +911,7 @@ export function SettingsView({ store }: SettingsViewProps) {
               <div className="flex items-center gap-2">
                 <Server className="h-4 w-4" style={{ color: "var(--as-accent)" }} />
                 <h3 className="text-sm font-semibold">
-                  {isZh ? "标准协议扩展（MCP & CLI Skill）" : "Extensions (MCP & CLI Skill)"}
+                  {isZh ? "外部工具连接" : "Connected Tools"}
                 </h3>
                 <span
                   className="rounded-full px-2 py-0.5 text-[10.5px] font-medium"
@@ -903,7 +940,7 @@ export function SettingsView({ store }: SettingsViewProps) {
                   className="as-btn-primary flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>{isZh ? "添加扩展" : "Add Extension"}</span>
+                  <span>{isZh ? "连接工具" : "Add Tool"}</span>
                 </button>
                 <MoreMenu
                   testId="ext-more-menu"
@@ -911,13 +948,13 @@ export function SettingsView({ store }: SettingsViewProps) {
                   items={[
                     {
                       id: "import-skill",
-                      label: isZh ? "导入 SKILL.md / JSON" : "Import SKILL / JSON",
+                      label: isZh ? "导入工具配置 (.md / .json)" : "Import SKILL / JSON",
                       icon: Upload,
                       onClick: () => skillImportRef.current?.click(),
                     },
                     {
                       id: "rescan-plugins",
-                      label: isZh ? "重新扫描本地插件目录" : "Rescan plugins/",
+                      label: isZh ? "刷新本地工具目录" : "Rescan plugins/",
                       icon: RefreshCw,
                       onClick: () => void refreshDiskPlugins(),
                     },
@@ -926,7 +963,7 @@ export function SettingsView({ store }: SettingsViewProps) {
               </div>
             </div>
 
-            {/* 白名单扩展列表 */}
+            {/* 已连接工具列表 */}
             <div className="mt-3 space-y-2">
               {settings.mcpServers.length === 0 ? (
                 <div
@@ -937,8 +974,8 @@ export function SettingsView({ store }: SettingsViewProps) {
                   }}
                 >
                   {isZh
-                    ? "当前未接入任何外部扩展（纯本地零外连），按需添加你的 MCP 或 CLI Skill"
-                    : "No external extensions enabled. Add your own MCP server or CLI Skill below."}
+                    ? "还没有连接外部工具，所有数据仅保存在本地，需要时再按需添加即可"
+                    : "No external tools connected yet. Everything stays local until you add one."}
                 </div>
               ) : (
                 settings.mcpServers.map((srv) => {
@@ -1004,37 +1041,75 @@ export function SettingsView({ store }: SettingsViewProps) {
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <SelectMenu<ExtensionPermission>
-                          value={perm}
-                          align="right"
-                          onChange={(nextPerm) =>
-                            store.updateSettings({
-                              mcpServers: settings.mcpServers.map((m) =>
-                                m.id === srv.id ? { ...m, permission: nextPerm } : m
-                              ),
-                            })
-                          }
-                          options={[
-                            {
-                              value: "readonly",
-                              label: isZh ? "仅只读" : "Read-only",
-                              dotColor: "var(--as-sage)",
-                            },
-                            {
-                              value: "ask_write",
-                              label: isZh ? "写入前确认" : "Ask on write",
-                              dotColor: "var(--as-warm)",
-                            },
-                          ]}
-                        />
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        <div
+                          role="group"
+                          aria-label={isZh ? "权限" : "Permission"}
+                          className="inline-flex items-center rounded-lg border p-0.5"
+                          style={{
+                            borderColor: "var(--as-hairline)",
+                            backgroundColor: "var(--as-surface-subtle)",
+                          }}
+                        >
+                          {(
+                            [
+                              {
+                                value: "readonly" as ExtensionPermission,
+                                label: isZh ? "仅只读" : "Read-only",
+                                dot: "var(--as-sage)",
+                              },
+                              {
+                                value: "ask_write" as ExtensionPermission,
+                                label: isZh ? "写入前确认" : "Ask on write",
+                                dot: "var(--as-warm)",
+                              },
+                            ] as const
+                          ).map((opt) => {
+                            const active = perm === opt.value;
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                onClick={() =>
+                                  store.updateSettings({
+                                    mcpServers: settings.mcpServers.map((m) =>
+                                      m.id === srv.id
+                                        ? { ...m, permission: opt.value }
+                                        : m
+                                    ),
+                                  })
+                                }
+                                style={
+                                  active
+                                    ? {
+                                        backgroundColor: "var(--as-surface)",
+                                        color: "var(--as-ink)",
+                                        boxShadow: "0 1px 2px rgba(0, 0, 0, 0.08)",
+                                      }
+                                    : { color: "var(--as-ink-muted)" }
+                                }
+                                className="flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition"
+                              >
+                                <span
+                                  className="h-1.5 w-1.5 rounded-full"
+                                  style={{ backgroundColor: opt.dot }}
+                                />
+                                <span>{opt.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
                         <button
                           type="button"
                           onClick={() => {
                             setEnvModalExt(srv);
                             setEnvDraftText(localSecrets[`ext_env:${srv.id}`] ?? "");
                           }}
-                          title={isZh ? "配置本机环境变量与密钥" : "Local env & secrets"}
+                          title={
+                            isZh
+                              ? "设置连接密钥（仅存在这台设备）"
+                              : "Local connection secrets"
+                          }
                           className="as-btn-ghost flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium"
                         >
                           <KeyRound className="h-3 w-3" />
@@ -1044,7 +1119,15 @@ export function SettingsView({ store }: SettingsViewProps) {
                           type="button"
                           disabled={runningExtId === srv.id}
                           onClick={() => handleRunExtensionClick(srv)}
-                          title={isCli ? (isZh ? "运行同步" : "Run sync") : (isZh ? "探活 tools/list" : "Probe MCP")}
+                          title={
+                            isCli
+                              ? isZh
+                                ? "运行同步"
+                                : "Run sync"
+                              : isZh
+                                ? "测试连接并查看可用工具"
+                                : "Test connection"
+                          }
                           className="as-btn-ghost flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium disabled:opacity-45"
                         >
                           <Play className="h-3 w-3" />
@@ -1054,8 +1137,8 @@ export function SettingsView({ store }: SettingsViewProps) {
                                 ? "同步"
                                 : "Sync"
                               : isZh
-                                ? "探活"
-                                : "Probe"}
+                                ? "测试连接"
+                                : "Test"}
                           </span>
                         </button>
                         <button
@@ -1101,7 +1184,7 @@ export function SettingsView({ store }: SettingsViewProps) {
               )}
             </div>
 
-            {/* 按需展开：自定义扩展表单 + 常用模板库 + 本地插件目录 */}
+            {/* 按需展开：自定义工具表单 + 常用模板库 + 本地工具目录 */}
             {showAddExt && (
               <div
                 className="mt-4 space-y-4 rounded-xl border p-4"
@@ -1110,34 +1193,107 @@ export function SettingsView({ store }: SettingsViewProps) {
                   backgroundColor: "var(--as-surface-subtle)",
                 }}
               >
-                <div className="space-y-2">
-                  <div className="text-[11px] font-semibold" style={{ color: "var(--as-ink-secondary)" }}>
-                    {isZh ? "手动接入 MCP 或 CLI Skill" : "Add Custom MCP / CLI Skill"}
+                <div className="space-y-2.5">
+                  <div
+                    className="text-[11px] font-semibold"
+                    style={{ color: "var(--as-ink-secondary)" }}
+                  >
+                    {isZh ? "自定义连接（MCP 或 CLI Skill）" : "Add Custom Tool"}
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <SelectMenu<ExtensionKind>
-                      value={extKind}
-                      onChange={setExtKind}
-                      options={[
-                        { value: "mcp", label: "MCP" },
-                        { value: "cli_skill", label: "CLI Skill" },
-                      ]}
-                    />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div
+                      role="group"
+                      aria-label={isZh ? "协议类型" : "Protocol"}
+                      className="inline-flex items-center rounded-xl border p-0.5"
+                      style={{
+                        borderColor: "var(--as-border)",
+                        backgroundColor: "var(--as-surface)",
+                      }}
+                    >
+                      {(
+                        [
+                          { value: "mcp" as ExtensionKind, label: "MCP" },
+                          { value: "cli_skill" as ExtensionKind, label: "CLI Skill" },
+                        ] as const
+                      ).map((opt) => {
+                        const active = extKind === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setExtKind(opt.value)}
+                            style={
+                              active
+                                ? {
+                                    backgroundColor: "var(--as-accent)",
+                                    color: "var(--as-accent-fg)",
+                                  }
+                                : { color: "var(--as-ink-secondary)" }
+                            }
+                            className="rounded-lg px-2.5 py-1 text-xs font-medium transition"
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
                     <input
                       data-testid="ext-name-input"
                       value={mcpName}
                       onChange={(e) => setMcpName(e.target.value)}
                       placeholder={isZh ? "名称（如 jira / feishu）" : "Name (e.g. jira)"}
-                      className="as-input w-40 rounded-xl px-3 py-1.5 text-xs"
+                      className="as-input w-44 rounded-xl px-3 py-1.5 text-xs"
                     />
-                    <SelectMenu<ExtensionPermission>
-                      value={extPerm}
-                      onChange={setExtPerm}
-                      options={[
-                        { value: "readonly", label: isZh ? "仅只读" : "Read-only", dotColor: "var(--as-sage)" },
-                        { value: "ask_write", label: isZh ? "写入前确认" : "Ask on write", dotColor: "var(--as-warm)" },
-                      ]}
-                    />
+
+                    <div
+                      role="group"
+                      aria-label={isZh ? "权限" : "Permission"}
+                      className="inline-flex items-center rounded-xl border p-0.5"
+                      style={{
+                        borderColor: "var(--as-border)",
+                        backgroundColor: "var(--as-surface)",
+                      }}
+                    >
+                      {(
+                        [
+                          {
+                            value: "readonly" as ExtensionPermission,
+                            label: isZh ? "仅只读" : "Read-only",
+                            dot: "var(--as-sage)",
+                          },
+                          {
+                            value: "ask_write" as ExtensionPermission,
+                            label: isZh ? "写入前确认" : "Ask on write",
+                            dot: "var(--as-warm)",
+                          },
+                        ] as const
+                      ).map((opt) => {
+                        const active = extPerm === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setExtPerm(opt.value)}
+                            style={
+                              active
+                                ? {
+                                    backgroundColor: "var(--as-accent-soft)",
+                                    color: "var(--as-accent)",
+                                  }
+                                : { color: "var(--as-ink-secondary)" }
+                            }
+                            className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition"
+                          >
+                            <span
+                              className="h-1.5 w-1.5 rounded-full"
+                              style={{ backgroundColor: opt.dot }}
+                            />
+                            <span>{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <input
@@ -1171,13 +1327,16 @@ export function SettingsView({ store }: SettingsViewProps) {
                   className="border-t pt-3"
                   style={{ borderColor: "var(--as-hairline)" }}
                 >
-                  <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: "var(--as-ink-secondary)" }}>
+                  <div
+                    className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold"
+                    style={{ color: "var(--as-ink-secondary)" }}
+                  >
                     <FolderOpen
                       className="h-3.5 w-3.5"
                       style={{ color: "var(--as-ink-muted)" }}
                     />
                     <span>
-                      {isZh ? "常用标准协议模板（点击加入白名单）" : "Standard Protocol Templates"}
+                      {isZh ? "常用工具模板（点击快速添加）" : "Popular Tool Templates"}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -1227,7 +1386,7 @@ export function SettingsView({ store }: SettingsViewProps) {
                             type="button"
                             onClick={() => {
                               if (settings.mcpServers.some((m) => m.name === pl.displayName)) {
-                                flash(isZh ? "已在白名单中" : "Already added");
+                                flash(isZh ? "已在已连接工具中" : "Already connected");
                                 return;
                               }
                               store.updateSettings({
@@ -1262,7 +1421,7 @@ export function SettingsView({ store }: SettingsViewProps) {
             )}
           </section>
 
-          {/* 扩展环境变量 / 密钥本机配置弹窗 */}
+          {/* 工具连接密钥本机配置弹窗 */}
           {envModalExt && (
             <div
               onClick={() => setEnvModalExt(null)}
@@ -1276,7 +1435,7 @@ export function SettingsView({ store }: SettingsViewProps) {
                 <div className="flex items-center gap-2">
                   <KeyRound className="h-4 w-4" style={{ color: "var(--as-accent)" }} />
                   <h4 className="text-sm font-semibold">
-                    {envModalExt.name} · {isZh ? "本机环境变量" : "Local Secrets"}
+                    {envModalExt.name} · {isZh ? "连接密钥与配置" : "Connection Secrets"}
                   </h4>
                 </div>
                 <textarea
@@ -1291,8 +1450,8 @@ export function SettingsView({ store }: SettingsViewProps) {
                   style={{ color: "var(--as-ink-muted)" }}
                 >
                   {isZh
-                    ? "仅保存于本机密钥库，绝不写入多端同步或备份导出文件。"
-                    : "Stored locally only. Never synced or exported."}
+                    ? "仅存在这台设备，绝不会同步或随备份导出。"
+                    : "Stored on this device only. Never synced or exported."}
                 </div>
                 <div className="flex justify-end gap-2">
                   <button
@@ -1311,7 +1470,7 @@ export function SettingsView({ store }: SettingsViewProps) {
                       );
                       setLocalSecrets(updated);
                       setEnvModalExt(null);
-                      flash(isZh ? "已保存至本机密钥库" : "Saved locally");
+                      flash(isZh ? "已保存（仅存在这台设备）" : "Saved on this device");
                     }}
                     className="as-btn-primary rounded-xl px-3.5 py-1.5 text-xs font-medium"
                   >
@@ -1339,7 +1498,7 @@ export function SettingsView({ store }: SettingsViewProps) {
                     style={{ color: "var(--as-warm)" }}
                   />
                   <h4 className="text-sm font-semibold">
-                    {isZh ? "确认执行外部扩展" : "Confirm Extension Action"}
+                    {isZh ? "确认运行外部工具" : "Confirm Tool Action"}
                   </h4>
                 </div>
                 <p
@@ -1347,7 +1506,7 @@ export function SettingsView({ store }: SettingsViewProps) {
                   style={{ color: "var(--as-ink-secondary)" }}
                 >
                   {isZh
-                    ? `「${pendingConfirmExt.name}」权限为「写入前确认」，确定执行以下命令吗？`
+                    ? `「${pendingConfirmExt.name}」权限为「写入前确认」，确定运行吗？`
                     : `Allow "${pendingConfirmExt.name}" to run now?`}
                 </p>
                 <div
@@ -1376,7 +1535,7 @@ export function SettingsView({ store }: SettingsViewProps) {
                     }}
                     className="as-btn-primary rounded-xl px-3.5 py-1.5 text-xs font-medium"
                   >
-                    {isZh ? "允许执行" : "Allow"}
+                    {isZh ? "允许运行" : "Allow"}
                   </button>
                 </div>
               </div>
@@ -1451,7 +1610,9 @@ export function SettingsView({ store }: SettingsViewProps) {
                     setWebdavPassword(v);
                     void setLocalSecret("webdav_password", v).then(setLocalSecrets);
                   }}
-                  placeholder={isZh ? "应用密码（仅存本机）" : "App Password (local only)"}
+                  placeholder={
+                    isZh ? "应用密码（仅存在这台设备）" : "App Password (this device only)"
+                  }
                   className="as-input rounded-xl px-3 py-2 text-xs"
                 />
               </div>
@@ -1477,7 +1638,9 @@ export function SettingsView({ store }: SettingsViewProps) {
                     setCloudToken(v);
                     void setLocalSecret("cloud_token", v).then(setLocalSecrets);
                   }}
-                  placeholder={isZh ? "同步令牌（仅存本机）" : "Sync Token (local only)"}
+                  placeholder={
+                    isZh ? "同步令牌（仅存在这台设备）" : "Sync Token (this device only)"
+                  }
                   className="as-input rounded-xl px-3 py-2 text-xs"
                 />
               </div>
@@ -1499,22 +1662,19 @@ export function SettingsView({ store }: SettingsViewProps) {
             )}
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs">
-                <span style={{ color: "var(--as-ink-muted)" }}>
-                  {t("syncConflictLabel")}
-                </span>
-                <SelectMenu<SyncConflictPolicy>
-                  value={syncCfg.conflictPolicy}
-                  onChange={(conflictPolicy) =>
-                    store.updateSettings({
-                      sync: { ...syncCfg, conflictPolicy },
-                    })
-                  }
-                  options={[
-                    { value: "keep_copy", label: t("syncConflictKeepCopy") },
-                    { value: "lww", label: t("syncConflictLww") },
-                  ]}
+              <div
+                className="flex items-center gap-1.5 text-xs"
+                style={{ color: "var(--as-ink-muted)" }}
+              >
+                <ShieldCheck
+                  className="h-3.5 w-3.5 shrink-0"
+                  style={{ color: "var(--as-sage)" }}
                 />
+                <span>
+                  {isZh
+                    ? "多端改动将按最新时间自动合并，无需手动处理"
+                    : "Changes across devices merge automatically by latest edit."}
+                </span>
               </div>
 
               <button
@@ -1523,7 +1683,6 @@ export function SettingsView({ store }: SettingsViewProps) {
                 onClick={async () => {
                   setSyncing(true);
                   try {
-                    const keepCopy = syncCfg.conflictPolicy === "keep_copy";
                     let res;
                     if (syncCfg.channel === "webdav") {
                       res = await runWebdavSync({
@@ -1531,13 +1690,13 @@ export function SettingsView({ store }: SettingsViewProps) {
                         endpoint: syncCfg.endpoint,
                         username: syncCfg.username,
                         password: webdavPassword,
-                        keepCopy,
+                        keepCopy: false,
                       });
                     } else if (syncCfg.channel === "folder") {
                       res = await runFolderSync({
                         snapshot: workspace,
                         folderPath: syncCfg.folderPath,
-                        keepCopy,
+                        keepCopy: false,
                       });
                     } else if (syncCfg.channel === "cloud") {
                       res = await runCloudSync({
@@ -1555,6 +1714,7 @@ export function SettingsView({ store }: SettingsViewProps) {
                       store.updateSettings({
                         sync: {
                           ...syncCfg,
+                          conflictPolicy: "lww",
                           lastSyncedAt: new Date().toLocaleTimeString(),
                         },
                       });

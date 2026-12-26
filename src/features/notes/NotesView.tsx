@@ -7,6 +7,7 @@ import {
   CheckSquare,
   Clock,
   Code2,
+  Copy,
   Download,
   ExternalLink,
   FileCode2,
@@ -31,7 +32,6 @@ import {
 } from "lucide-react";
 import { DEFAULT_FOLDERS } from "@shared/api/seed";
 import { clipWebpageUrl } from "@shared/api/tauriBridge";
-import { SelectMenu } from "@shared/components/SelectMenu";
 import { MoreMenu } from "@shared/components/MoreMenu";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { BlockType, NavTab, NoteBlock } from "@shared/types/workspace";
@@ -215,6 +215,24 @@ export function NotesView({
     return filteredNotes[0] ?? workspace.notes[0] ?? null;
   }, [workspace.notes, filteredNotes, activeNoteId]);
 
+  const noteStats = useMemo(() => {
+    if (!currentNote) return { words: 0, readMinutes: 0 };
+    const text =
+      editorMode === "markdown"
+        ? rawMarkdown
+        : currentNote.blocks.map((b) => b.content).join("\n");
+    const cjkCount = (text.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g) ?? []).length;
+    const latinWords = (
+      text
+        .replace(/[\u4e00-\u9fff\u3400-\u4dbf]/g, " ")
+        .match(/[A-Za-z0-9_'-]+/g) ?? []
+    ).length;
+    const words = cjkCount + latinWords;
+    const readMinutes =
+      words === 0 ? 0 : Math.max(1, Math.ceil(cjkCount / 350 + latinWords / 220));
+    return { words, readMinutes };
+  }, [currentNote, editorMode, rawMarkdown]);
+
   useEffect(() => {
     if (currentNote && editorMode === "markdown") {
       setRawMarkdown(blocksToMarkdown(currentNote.blocks));
@@ -353,6 +371,26 @@ export function NotesView({
     store.deleteNotePage(id);
     const remaining = workspace.notes.filter((n) => n.id !== id);
     if (remaining[0]) onSelectNote(remaining[0].id);
+  };
+
+  const handleDuplicateNote = () => {
+    if (!currentNote) return;
+    const copyTitle = `${currentNote.title}${isZh ? "（副本）" : " (Copy)"}`;
+    const now = Date.now();
+    const copiedBlocks = currentNote.blocks.map((b) => ({
+      ...b,
+      id: createId("b"),
+      updatedAt: now,
+    }));
+    const created = store.addNotePage(copyTitle, currentNote.icon, copiedBlocks, {
+      folderId: currentNote.folderId ?? "f-work",
+      isFavorite: false,
+      sourceUrl: currentNote.sourceUrl,
+    });
+    selectAndTouchNote(created.id);
+    setEditorMode("blocks");
+    setClipFeedback(isZh ? "已复制一份笔记" : "Note duplicated");
+    window.setTimeout(() => setClipFeedback(null), 2600);
   };
 
   const handleExportMd = () => {
@@ -873,26 +911,66 @@ export function NotesView({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* 所属文件夹选择器 */}
-                  <div className="flex items-center gap-1.5 text-xs">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                  {/* 轻量一键文件夹切换胶囊 */}
+                  <div
+                    className="flex min-w-0 items-center gap-1 overflow-x-auto py-0.5 text-xs"
+                    role="group"
+                    aria-label={isZh ? "切换笔记文件夹" : "Move note to folder"}
+                  >
                     <Folder
-                      className="h-3.5 w-3.5"
+                      className="mr-0.5 h-3.5 w-3.5 shrink-0"
                       style={{ color: "var(--as-ink-muted)" }}
                     />
-                    <SelectMenu
-                      value={currentNote.folderId ?? ""}
-                      onChange={(val) =>
-                        store.moveNoteToFolder(currentNote.id, val || null)
+                    {folders.map((f) => {
+                      const active = currentNote.folderId === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          data-testid={`notes-move-folder-${f.id}`}
+                          onClick={() => store.moveNoteToFolder(currentNote.id, f.id)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium whitespace-nowrap transition hover:border-[var(--as-border-strong)]"
+                          style={
+                            active
+                              ? {
+                                  backgroundColor: "var(--as-accent-soft)",
+                                  borderColor: "var(--as-accent-border)",
+                                  color: "var(--as-accent)",
+                                }
+                              : {
+                                  backgroundColor: "transparent",
+                                  borderColor: "var(--as-hairline)",
+                                  color: "var(--as-ink-secondary)",
+                                }
+                          }
+                        >
+                          <span>{f.icon}</span>
+                          <span>{f.name}</span>
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      data-testid="notes-move-folder-unfiled"
+                      onClick={() => store.moveNoteToFolder(currentNote.id, null)}
+                      className="inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium whitespace-nowrap transition hover:border-[var(--as-border-strong)]"
+                      style={
+                        !currentNote.folderId
+                          ? {
+                              backgroundColor: "var(--as-accent-soft)",
+                              borderColor: "var(--as-accent-border)",
+                              color: "var(--as-accent)",
+                            }
+                          : {
+                              backgroundColor: "transparent",
+                              borderColor: "var(--as-hairline)",
+                              color: "var(--as-ink-muted)",
+                            }
                       }
-                      options={[
-                        { value: "", label: isZh ? "未分类" : "Unfiled" },
-                        ...folders.map((f) => ({
-                          value: f.id,
-                          label: `${f.icon} ${f.name}`,
-                        })),
-                      ]}
-                    />
+                    >
+                      {isZh ? "未分类" : "Unfiled"}
+                    </button>
                   </div>
 
                   {/* 来源网页徽章 */}
@@ -1015,6 +1093,12 @@ export function NotesView({
                     testId="notes-editor-more"
                     title={isZh ? "更多操作" : "More"}
                     items={[
+                      {
+                        id: "duplicate-note",
+                        label: isZh ? "复制一份笔记" : "Duplicate Note",
+                        icon: Copy,
+                        onClick: handleDuplicateNote,
+                      },
                       {
                         id: "export-md",
                         label: isZh ? "导出 Markdown (.md)" : "Export Markdown",
@@ -1350,6 +1434,43 @@ export function NotesView({
                 })}
               </div>
             )}
+
+            {/* 底部轻量字数统计与预计阅读时间 */}
+            <div
+              data-testid="notes-word-count"
+              className="mt-3 flex items-center justify-between border-t pt-2.5 text-[11px] tabular-nums"
+              style={{
+                borderColor: "var(--as-hairline)",
+                color: "var(--as-ink-muted)",
+              }}
+            >
+              <div className="flex items-center gap-2">
+                <span>
+                  {isZh ? `${noteStats.words} 字` : `${noteStats.words} words`}
+                </span>
+                <span>·</span>
+                <span>
+                  {noteStats.words === 0
+                    ? isZh
+                      ? "预计阅读 < 1 分钟"
+                      : "< 1 min read"
+                    : isZh
+                      ? `预计阅读 ${noteStats.readMinutes} 分钟`
+                      : `~${noteStats.readMinutes} min read`}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span>
+                  {currentNote.blocks.length} {isZh ? "段" : "blocks"}
+                </span>
+                {currentNote.updatedAt && (
+                  <>
+                    <span>·</span>
+                    <span>{currentNote.updatedAt}</span>
+                  </>
+                )}
+              </div>
+            </div>
           </>
         )}
       </section>

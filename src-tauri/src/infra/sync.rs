@@ -1,6 +1,6 @@
 use crate::domain::{
     BookmarkItem, CalendarEvent, HabitItem, NoteBlock, NoteFolder, NotePage, PromptSnippet,
-    RssFeed, TaskItem, WorkspaceSnapshot, CURRENT_SCHEMA_VERSION,
+    RssArticle, RssFeed, TaskItem, WorkspaceSnapshot, CURRENT_SCHEMA_VERSION,
 };
 use crate::error::AppError;
 use serde::Serialize;
@@ -17,17 +17,15 @@ pub struct SyncResult {
     pub message: String,
 }
 
-fn merge_lww_vec<T, FId, FTs, FMerge>(
+fn merge_lww_vec<T, FId, FMerge>(
     local: Vec<T>,
     remote: Vec<T>,
     get_id: FId,
-    get_ts: FTs,
     mut custom_merge: FMerge,
 ) -> Vec<T>
 where
     T: Clone,
     FId: Fn(&T) -> String,
-    FTs: Fn(&T) -> u64,
     FMerge: FnMut(&T, &T) -> T,
 {
     let mut map: HashMap<String, T> = HashMap::new();
@@ -50,11 +48,48 @@ where
         }
     }
 
-    let _ = get_ts;
     order
         .into_iter()
         .filter_map(|id| map.remove(&id))
         .collect()
+}
+
+fn merge_rss_articles(local: &[RssArticle], remote: &[RssArticle]) -> Vec<RssArticle> {
+    let mut map: HashMap<String, RssArticle> = HashMap::new();
+    let mut order: Vec<String> = Vec::new();
+
+    for la in local {
+        order.push(la.id.clone());
+        map.insert(la.id.clone(), la.clone());
+    }
+
+    for ra in remote {
+        if let Some(la) = map.get(&ra.id).cloned() {
+            let merged = RssArticle {
+                id: ra.id.clone(),
+                title: if ra.title.is_empty() { la.title } else { ra.title.clone() },
+                link: if ra.link.is_empty() { la.link } else { ra.link.clone() },
+                pub_date: if ra.pub_date.is_empty() {
+                    la.pub_date
+                } else {
+                    ra.pub_date.clone()
+                },
+                summary: if ra.summary.is_empty() {
+                    la.summary
+                } else {
+                    ra.summary.clone()
+                },
+                read: la.read || ra.read,
+                saved_note_id: la.saved_note_id.or_else(|| ra.saved_note_id.clone()),
+            };
+            map.insert(ra.id.clone(), merged);
+        } else {
+            order.push(ra.id.clone());
+            map.insert(ra.id.clone(), ra.clone());
+        }
+    }
+
+    order.into_iter().filter_map(|id| map.remove(&id)).collect()
 }
 
 fn merge_note_blocks(
@@ -73,7 +108,7 @@ fn merge_note_blocks(
         if let Some(rb) = remote_map.remove(&lb.id) {
             let l_ts = lb.updated_at.unwrap_or(0);
             let r_ts = rb.updated_at.unwrap_or(0);
-            if lb.content != rb.content && lb.device_id != rb.device_id && keep_copy {
+            if keep_copy && lb.content != rb.content && lb.device_id != rb.device_id {
                 *conflicts += 1;
                 if r_ts >= l_ts {
                     result.push(rb);
@@ -106,10 +141,11 @@ fn merge_note_blocks(
     result
 }
 
-/// 跨设备工作区合并核心：
-/// - 任务 / 日程 / 文件夹：LWW + 标签集合并集
-/// - 习惯：打卡日期 BTreeSet 并集（永不丢失打卡记录）
-/// - 笔记：按 Block 粒度合并，可选保留冲突副本块
+/// 跨设备工作区自动时间优先 (LWW) + 无损集合并集合并核心：
+/// - 任务 / 日程 / 文件夹 / 书签 / 提示语：按毫秒 updated_at 自动最新优先，任务标签做去重并集
+/// - 习惯：打卡日期 BTreeSet 去重并集（两台设备各打了一天卡均完整保留）
+/// - RSS 订阅：文章双向合并，已读状态做逻辑或保留
+/// - 笔记：按 block.id 逐块比对 updated_at 自动最新优先，新增块双向保留（默认 keep_copy = false 不产生冲突副本）
 pub fn merge_snapshots(
     local: &WorkspaceSnapshot,
     remote: &WorkspaceSnapshot,
@@ -121,7 +157,6 @@ pub fn merge_snapshots(
         local.tasks.clone(),
         remote.tasks.clone(),
         |t| t.id.clone(),
-        |t| t.updated_at.unwrap_or(0),
         |l, r| {
             let mut winner = if r.updated_at.unwrap_or(0) > l.updated_at.unwrap_or(0) {
                 r.clone()
@@ -143,7 +178,6 @@ pub fn merge_snapshots(
         local.events.clone(),
         remote.events.clone(),
         |e| e.id.clone(),
-        |e| e.updated_at.unwrap_or(0),
         |l, r| {
             if r.updated_at.unwrap_or(0) > l.updated_at.unwrap_or(0) {
                 r.clone()
@@ -157,7 +191,6 @@ pub fn merge_snapshots(
         local.habits.clone(),
         remote.habits.clone(),
         |h| h.id.clone(),
-        |h| h.updated_at.unwrap_or(0),
         |l, r| {
             let mut winner = if r.updated_at.unwrap_or(0) > l.updated_at.unwrap_or(0) {
                 r.clone()
@@ -179,7 +212,6 @@ pub fn merge_snapshots(
         local.folders.clone(),
         remote.folders.clone(),
         |f| f.id.clone(),
-        |f| f.updated_at.unwrap_or(0),
         |l, r| {
             if r.updated_at.unwrap_or(0) > l.updated_at.unwrap_or(0) {
                 r.clone()
@@ -193,13 +225,14 @@ pub fn merge_snapshots(
         local.rss_feeds.clone(),
         remote.rss_feeds.clone(),
         |f| f.id.clone(),
-        |_| 0,
         |l, r| {
-            if r.items.len() > l.items.len() {
+            let mut base = if r.items.len() > l.items.len() {
                 r.clone()
             } else {
                 l.clone()
-            }
+            };
+            base.items = merge_rss_articles(&l.items, &r.items);
+            base
         },
     );
 
@@ -207,7 +240,6 @@ pub fn merge_snapshots(
         local.notes.clone(),
         remote.notes.clone(),
         |n| n.id.clone(),
-        |n| n.last_opened_at.unwrap_or(0),
         |l, r| {
             let blocks = merge_note_blocks(&l.blocks, &r.blocks, keep_copy, &mut conflicts);
             let mut winner = if r.last_opened_at.unwrap_or(0) > l.last_opened_at.unwrap_or(0) {
@@ -224,7 +256,6 @@ pub fn merge_snapshots(
         local.bookmarks.clone(),
         remote.bookmarks.clone(),
         |b| b.id.clone(),
-        |b| b.updated_at.unwrap_or(0),
         |l, r| {
             if r.updated_at.unwrap_or(0) > l.updated_at.unwrap_or(0) {
                 r.clone()
@@ -238,7 +269,6 @@ pub fn merge_snapshots(
         local.prompts.clone(),
         remote.prompts.clone(),
         |p| p.id.clone(),
-        |p| p.updated_at.unwrap_or(0),
         |l, r| {
             if r.updated_at.unwrap_or(0) > l.updated_at.unwrap_or(0) {
                 r.clone()
@@ -418,7 +448,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn merges_habits_union_and_note_block_conflict_copy() {
+    fn default_lww_merges_same_block_keeps_distinct_blocks_and_unions_habits() {
         let local = WorkspaceSnapshot {
             schema_version: Some(CURRENT_SCHEMA_VERSION),
             device_id: Some("dev-a".into()),
@@ -443,16 +473,28 @@ mod tests {
                 external: None,
                 deleted_at: None,
                 device_id: Some("dev-a".into()),
-                blocks: vec![NoteBlock {
-                    id: "b-1".into(),
-                    block_type: "paragraph".into(),
-                    content: "本地修改版".into(),
-                    checked: None,
-                    linked_entity_id: None,
-                    updated_at: Some(100),
-                    deleted_at: None,
-                    device_id: Some("dev-a".into()),
-                }],
+                blocks: vec![
+                    NoteBlock {
+                        id: "b-1".into(),
+                        block_type: "paragraph".into(),
+                        content: "本地旧版本".into(),
+                        checked: None,
+                        linked_entity_id: None,
+                        updated_at: Some(100),
+                        deleted_at: None,
+                        device_id: Some("dev-a".into()),
+                    },
+                    NoteBlock {
+                        id: "b-local-only".into(),
+                        block_type: "bullet".into(),
+                        content: "仅在设备 A 新增的要点".into(),
+                        checked: None,
+                        linked_entity_id: None,
+                        updated_at: Some(150),
+                        deleted_at: None,
+                        device_id: Some("dev-a".into()),
+                    },
+                ],
             }],
             ..Default::default()
         };
@@ -462,8 +504,8 @@ mod tests {
             device_id: Some("dev-b".into()),
             habits: vec![HabitItem {
                 id: "h-1".into(),
-                name: "阅读".into(),
-                color: "indigo".into(),
+                name: "每日阅读".into(),
+                color: "emerald".into(),
                 completed_dates: vec!["2026-12-26".into()],
                 updated_at: Some(200),
                 deleted_at: None,
@@ -472,33 +514,161 @@ mod tests {
             notes: vec![NotePage {
                 id: "n-1".into(),
                 icon: "📝".into(),
-                title: "笔记".into(),
+                title: "笔记（更新）".into(),
                 updated_at: "2026-12-26".into(),
                 folder_id: None,
-                is_favorite: None,
+                is_favorite: Some(true),
                 last_opened_at: Some(200),
                 source_url: None,
                 external: None,
                 deleted_at: None,
                 device_id: Some("dev-b".into()),
-                blocks: vec![NoteBlock {
-                    id: "b-1".into(),
-                    block_type: "paragraph".into(),
-                    content: "另一设备修改版".into(),
-                    checked: None,
-                    linked_entity_id: None,
-                    updated_at: Some(200),
-                    deleted_at: None,
-                    device_id: Some("dev-b".into()),
+                blocks: vec![
+                    NoteBlock {
+                        id: "b-1".into(),
+                        block_type: "paragraph".into(),
+                        content: "设备 B 最新修改版".into(),
+                        checked: None,
+                        linked_entity_id: None,
+                        updated_at: Some(200),
+                        deleted_at: None,
+                        device_id: Some("dev-b".into()),
+                    },
+                    NoteBlock {
+                        id: "b-remote-only".into(),
+                        block_type: "todo".into(),
+                        content: "仅在设备 B 新增的待办".into(),
+                        checked: Some(false),
+                        linked_entity_id: None,
+                        updated_at: Some(220),
+                        deleted_at: None,
+                        device_id: Some("dev-b".into()),
+                    },
+                ],
+            }],
+            ..Default::default()
+        };
+
+        // 默认 keep_copy = false：最新时间胜出、无冲突副本污染、不同块双向保留、打卡并集不丢失
+        let (merged, conflicts) = merge_snapshots(&local, &remote, false);
+        assert_eq!(conflicts, 0);
+        assert_eq!(merged.habits[0].name, "每日阅读");
+        assert_eq!(
+            merged.habits[0].completed_dates,
+            vec!["2026-12-25", "2026-12-26"]
+        );
+
+        let blocks = &merged.notes[0].blocks;
+        assert_eq!(blocks.len(), 3);
+        assert_eq!(blocks[0].id, "b-1");
+        assert_eq!(blocks[0].content, "设备 B 最新修改版");
+        assert!(blocks.iter().all(|b| !b.content.contains("[冲突副本]")));
+        assert!(blocks.iter().any(|b| b.id == "b-local-only"));
+        assert!(blocks.iter().any(|b| b.id == "b-remote-only"));
+    }
+
+    #[test]
+    fn merges_task_tags_union_and_rss_read_logical_or() {
+        let local = WorkspaceSnapshot {
+            schema_version: Some(CURRENT_SCHEMA_VERSION),
+            device_id: Some("dev-a".into()),
+            tasks: vec![TaskItem {
+                id: "t-1".into(),
+                title: "旧任务名".into(),
+                description: None,
+                status: "todo".into(),
+                completed: false,
+                priority: "medium".into(),
+                due_date: None,
+                scheduled_time: None,
+                tags: vec!["工作".into()],
+                subtasks: vec![],
+                linked_note_id: None,
+                external: None,
+                updated_at: Some(100),
+                deleted_at: None,
+                device_id: Some("dev-a".into()),
+            }],
+            rss_feeds: vec![RssFeed {
+                id: "feed-1".into(),
+                title: "Tech".into(),
+                url: "https://example.com/rss".into(),
+                category: "科技".into(),
+                last_fetched_at: None,
+                items: vec![RssArticle {
+                    id: "art-1".into(),
+                    title: "Local First".into(),
+                    link: "https://example.com/1".into(),
+                    pub_date: "2026-12-25".into(),
+                    summary: "Summary".into(),
+                    read: true,
+                    saved_note_id: Some("n-1".into()),
                 }],
             }],
             ..Default::default()
         };
 
-        let (merged, conflicts) = merge_snapshots(&local, &remote, true);
-        assert_eq!(merged.habits[0].completed_dates, vec!["2026-12-25", "2026-12-26"]);
-        assert_eq!(conflicts, 1);
-        assert_eq!(merged.notes[0].blocks.len(), 2);
-        assert!(merged.notes[0].blocks[1].content.contains("[冲突副本]"));
+        let remote = WorkspaceSnapshot {
+            schema_version: Some(CURRENT_SCHEMA_VERSION),
+            device_id: Some("dev-b".into()),
+            tasks: vec![TaskItem {
+                id: "t-1".into(),
+                title: "新任务名".into(),
+                description: None,
+                status: "done".into(),
+                completed: true,
+                priority: "high".into(),
+                due_date: None,
+                scheduled_time: None,
+                tags: vec!["重要".into()],
+                subtasks: vec![],
+                linked_note_id: None,
+                external: None,
+                updated_at: Some(300),
+                deleted_at: None,
+                device_id: Some("dev-b".into()),
+            }],
+            rss_feeds: vec![RssFeed {
+                id: "feed-1".into(),
+                title: "Tech".into(),
+                url: "https://example.com/rss".into(),
+                category: "科技".into(),
+                last_fetched_at: None,
+                items: vec![
+                    RssArticle {
+                        id: "art-1".into(),
+                        title: "Local First".into(),
+                        link: "https://example.com/1".into(),
+                        pub_date: "2026-12-25".into(),
+                        summary: "Summary".into(),
+                        read: false,
+                        saved_note_id: None,
+                    },
+                    RssArticle {
+                        id: "art-2".into(),
+                        title: "Second Post".into(),
+                        link: "https://example.com/2".into(),
+                        pub_date: "2026-12-26".into(),
+                        summary: "More".into(),
+                        read: false,
+                        saved_note_id: None,
+                    },
+                ],
+            }],
+            ..Default::default()
+        };
+
+        let (merged, conflicts) = merge_snapshots(&local, &remote, false);
+        assert_eq!(conflicts, 0);
+        assert_eq!(merged.tasks[0].title, "新任务名");
+        assert!(merged.tasks[0].completed);
+        assert_eq!(merged.tasks[0].tags, vec!["工作", "重要"]);
+
+        let items = &merged.rss_feeds[0].items;
+        assert_eq!(items.len(), 2);
+        let art1 = items.iter().find(|a| a.id == "art-1").unwrap();
+        assert!(art1.read);
+        assert_eq!(art1.saved_note_id.as_deref(), Some("n-1"));
+        assert!(items.iter().any(|a| a.id == "art-2"));
     }
 }

@@ -15,10 +15,9 @@ import {
   X,
 } from "lucide-react";
 import { DEFAULT_BOOKMARKS, DEFAULT_PROMPTS } from "@shared/api/seed";
-import { SelectMenu } from "@shared/components/SelectMenu";
 import { MoreMenu } from "@shared/components/MoreMenu";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
-import type { PromptSnippet } from "@shared/types/workspace";
+import type { BookmarkItem, PromptSnippet } from "@shared/types/workspace";
 
 interface VaultViewProps {
   store: WorkspaceStore;
@@ -45,6 +44,19 @@ function getHostname(url: string): string {
     return new URL(url).hostname.replace(/^www\./, "");
   } catch {
     return url.replace(/^https?:\/\//, "").split("/")[0];
+  }
+}
+
+async function copyToClipboard(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
   }
 }
 
@@ -158,15 +170,21 @@ export function VaultView({ store }: VaultViewProps) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<string>("all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedBmId, setCopiedBmId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [failedFavicons, setFailedFavicons] = useState<Set<string>>(() => new Set());
 
-  // Add/edit states
+  // Add/edit bookmark states
   const [showAddBookmark, setShowAddBookmark] = useState(false);
   const [bmTitle, setBmTitle] = useState("");
   const [bmUrl, setBmUrl] = useState("");
   const [bmCat, setBmCat] = useState("常用");
+  const [editingBookmark, setEditingBookmark] = useState<BookmarkItem | null>(null);
+  const [editBmTitle, setEditBmTitle] = useState("");
+  const [editBmUrl, setEditBmUrl] = useState("");
+  const [editBmCat, setEditBmCat] = useState("");
 
+  // Add/edit prompt states
   const [editingPrompt, setEditingPrompt] = useState<PromptSnippet | null>(null);
   const [showAddPrompt, setShowAddPrompt] = useState(false);
   const [prTitle, setPrTitle] = useState("");
@@ -184,10 +202,17 @@ export function VaultView({ store }: VaultViewProps) {
     window.setTimeout(() => setNotice(null), 2600);
   };
 
-  const categories = useMemo(() => {
+  const categoryCounts = useMemo(() => {
     const list = tab === "bookmarks" ? bookmarks : prompts;
-    return Array.from(new Set(list.map((x) => x.category).filter(Boolean)));
+    const map = new Map<string, number>();
+    for (const item of list) {
+      if (!item.category) continue;
+      map.set(item.category, (map.get(item.category) ?? 0) + 1);
+    }
+    return Array.from(map.entries()).map(([name, count]) => ({ name, count }));
   }, [tab, bookmarks, prompts]);
+
+  const totalTabCount = tab === "bookmarks" ? bookmarks.length : prompts.length;
 
   const filteredBookmarks = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -224,21 +249,21 @@ export function VaultView({ store }: VaultViewProps) {
   }, [prompts, search, category]);
 
   const copyText = async (prompt: PromptSnippet, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      document.body.removeChild(ta);
-    }
+    await copyToClipboard(text);
     store.bumpPromptUsage(prompt.id);
     setCopiedId(prompt.id);
     flash(isZh ? `已复制「${prompt.title}」` : `Copied "${prompt.title}"`);
     window.setTimeout(() => {
       setCopiedId((cur) => (cur === prompt.id ? null : cur));
+    }, 1800);
+  };
+
+  const handleCopyBookmarkUrl = async (bm: BookmarkItem) => {
+    await copyToClipboard(bm.url);
+    setCopiedBmId(bm.id);
+    flash(isZh ? `已复制「${bm.title}」链接` : `Copied link for "${bm.title}"`);
+    window.setTimeout(() => {
+      setCopiedBmId((cur) => (cur === bm.id ? null : cur));
     }, 1800);
   };
 
@@ -279,6 +304,27 @@ export function VaultView({ store }: VaultViewProps) {
     setBmUrl("");
     setShowAddBookmark(false);
     flash(isZh ? "已收藏网站" : "Bookmark saved");
+  };
+
+  const openEditBookmark = (bm: BookmarkItem) => {
+    setEditingBookmark(bm);
+    setEditBmTitle(bm.title);
+    setEditBmUrl(bm.url);
+    setEditBmCat(bm.category);
+  };
+
+  const handleSaveBookmarkEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingBookmark || !editBmUrl.trim()) return;
+    const rawUrl = editBmUrl.trim();
+    const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    store.updateBookmark(editingBookmark.id, {
+      title: editBmTitle.trim() || getHostname(normalizedUrl),
+      url: normalizedUrl,
+      category: editBmCat.trim() || "常用",
+    });
+    setEditingBookmark(null);
+    flash(isZh ? "已更新网站信息" : "Bookmark updated");
   };
 
   const handleSavePrompt = (e: React.FormEvent) => {
@@ -357,175 +403,242 @@ export function VaultView({ store }: VaultViewProps) {
   };
 
   return (
-    <div className="mx-auto max-w-[1280px] space-y-5">
-      {/* Top Toolbar */}
-      <div className="as-sheet flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Segmented Switch */}
-          <div
-            className="flex rounded-xl p-1 text-xs"
-            style={{ backgroundColor: "var(--as-surface-subtle)" }}
-          >
-            <button
-              type="button"
-              data-testid="vault-tab-bookmarks"
-              onClick={() => {
-                setTab("bookmarks");
-                setCategory("all");
-              }}
-              style={
-                tab === "bookmarks"
-                  ? {
-                      backgroundColor: "var(--as-surface)",
-                      color: "var(--as-ink)",
-                    }
-                  : { color: "var(--as-ink-secondary)" }
-              }
-              className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium shadow-2xs transition"
+    <div className="mx-auto max-w-[1280px] space-y-4">
+      {/* Top Toolbar + Horizontal Category Capsules */}
+      <div className="as-sheet space-y-3 rounded-2xl px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Segmented Switch */}
+            <div
+              className="flex rounded-xl p-1 text-xs"
+              style={{ backgroundColor: "var(--as-surface-subtle)" }}
             >
-              <Globe className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>{isZh ? "常用网站" : "Bookmarks"}</span>
-              <span className="tabular-nums opacity-60">{bookmarks.length}</span>
-            </button>
-            <button
-              type="button"
-              data-testid="vault-tab-prompts"
-              onClick={() => {
-                setTab("prompts");
-                setCategory("all");
-              }}
-              style={
-                tab === "prompts"
-                  ? {
-                      backgroundColor: "var(--as-surface)",
-                      color: "var(--as-ink)",
-                    }
-                  : { color: "var(--as-ink-secondary)" }
-              }
-              className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium shadow-2xs transition"
-            >
-              <MessageSquareText className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>{isZh ? "常用提示语" : "Prompts"}</span>
-              <span className="tabular-nums opacity-60">{prompts.length}</span>
-            </button>
+              <button
+                type="button"
+                data-testid="vault-tab-bookmarks"
+                onClick={() => {
+                  setTab("bookmarks");
+                  setCategory("all");
+                }}
+                style={
+                  tab === "bookmarks"
+                    ? {
+                        backgroundColor: "var(--as-surface)",
+                        color: "var(--as-ink)",
+                      }
+                    : { color: "var(--as-ink-secondary)" }
+                }
+                className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium shadow-2xs transition"
+              >
+                <Globe className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>{isZh ? "常用网站" : "Bookmarks"}</span>
+                <span className="tabular-nums opacity-60">{bookmarks.length}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="vault-tab-prompts"
+                onClick={() => {
+                  setTab("prompts");
+                  setCategory("all");
+                }}
+                style={
+                  tab === "prompts"
+                    ? {
+                        backgroundColor: "var(--as-surface)",
+                        color: "var(--as-ink)",
+                      }
+                    : { color: "var(--as-ink-secondary)" }
+                }
+                className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium shadow-2xs transition"
+              >
+                <MessageSquareText className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>{isZh ? "常用提示语" : "Prompts"}</span>
+                <span className="tabular-nums opacity-60">{prompts.length}</span>
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5"
+                style={{ color: "var(--as-ink-muted)" }}
+              />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={
+                  tab === "bookmarks"
+                    ? isZh
+                      ? "搜索网站..."
+                      : "Search bookmarks..."
+                    : isZh
+                      ? "搜索提示语..."
+                      : "Search prompts..."
+                }
+                className="as-input w-48 rounded-xl py-1.5 pr-7 pl-8 text-xs"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  className="absolute top-1.5 right-1.5 rounded p-0.5 hover:bg-[var(--as-surface-subtle)]"
+                  style={{ color: "var(--as-ink-muted)" }}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5"
-              style={{ color: "var(--as-ink-muted)" }}
-            />
+          <div className="flex items-center gap-2">
+            {notice && (
+              <span
+                className="rounded-lg px-2.5 py-1 text-xs font-medium"
+                style={{
+                  backgroundColor: "var(--as-accent-soft)",
+                  color: "var(--as-accent)",
+                }}
+              >
+                {notice}
+              </span>
+            )}
+
             <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={
+              ref={importInputRef}
+              type="file"
+              accept={
                 tab === "bookmarks"
-                  ? isZh
-                    ? "搜索网站..."
-                    : "Search bookmarks..."
-                  : isZh
-                    ? "搜索提示语..."
-                    : "Search prompts..."
+                  ? ".html,.htm,.json,.txt"
+                  : ".json,.md,.markdown,.txt"
               }
-              className="as-input w-44 rounded-xl py-1.5 pr-3 pl-8 text-xs"
+              onChange={handleImportFile}
+              className="hidden"
+            />
+
+            <button
+              type="button"
+              data-testid="vault-add-btn"
+              onClick={() => {
+                if (tab === "bookmarks") {
+                  setShowAddBookmark((v) => !v);
+                } else {
+                  setEditingPrompt(null);
+                  setPrTitle("");
+                  setPrContent("");
+                  setPrCat(category !== "all" ? category : "常用");
+                  setShowAddPrompt(true);
+                }
+              }}
+              className="as-btn-primary flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>
+                {tab === "bookmarks"
+                  ? isZh
+                    ? "收藏网站"
+                    : "Add Site"
+                  : isZh
+                    ? "新建提示语"
+                    : "New Prompt"}
+              </span>
+            </button>
+
+            <MoreMenu
+              testId="vault-more-menu"
+              title={isZh ? "更多操作" : "More"}
+              items={[
+                {
+                  id: "vault-import",
+                  label:
+                    tab === "bookmarks"
+                      ? isZh
+                        ? "导入浏览器书签 (HTML / JSON)"
+                        : "Import Bookmarks"
+                      : isZh
+                        ? "导入提示语 (JSON / MD)"
+                        : "Import Prompts",
+                  icon: Upload,
+                  onClick: () => importInputRef.current?.click(),
+                },
+                {
+                  id: "vault-export",
+                  label:
+                    tab === "bookmarks"
+                      ? isZh
+                        ? "导出书签 (JSON)"
+                        : "Export Bookmarks"
+                      : isZh
+                        ? "导出提示语 (JSON)"
+                        : "Export Prompts",
+                  icon: Download,
+                  onClick: handleExport,
+                },
+              ]}
             />
           </div>
-
-          <SelectMenu
-            value={category}
-            onChange={setCategory}
-            options={[
-              { value: "all", label: isZh ? "全部分类" : "All" },
-              ...categories.map((c) => ({ value: c, label: c })),
-            ]}
-          />
         </div>
 
-        <div className="flex items-center gap-2">
-          {notice && (
-            <span
-              className="rounded-lg px-2.5 py-1 text-xs font-medium"
-              style={{
-                backgroundColor: "var(--as-accent-soft)",
-                color: "var(--as-accent)",
-              }}
-            >
-              {notice}
-            </span>
-          )}
-
-          <input
-            ref={importInputRef}
-            type="file"
-            accept={
-              tab === "bookmarks"
-                ? ".html,.htm,.json,.txt"
-                : ".json,.md,.markdown,.txt"
-            }
-            onChange={handleImportFile}
-            className="hidden"
-          />
-
+        {/* 一键横向分类胶囊栏（全部 + 各分类 + 计数） */}
+        <div
+          className="flex items-center gap-1.5 overflow-x-auto border-t pt-2.5"
+          style={{ borderColor: "var(--as-hairline)" }}
+          role="tablist"
+          aria-label={isZh ? "分类筛选" : "Filter by category"}
+        >
           <button
             type="button"
-            data-testid="vault-add-btn"
-            onClick={() => {
-              if (tab === "bookmarks") {
-                setShowAddBookmark((v) => !v);
-              } else {
-                setEditingPrompt(null);
-                setPrTitle("");
-                setPrContent("");
-                setPrCat("常用");
-                setShowAddPrompt(true);
-              }
-            }}
-            className="as-btn-primary flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium"
+            role="tab"
+            aria-selected={category === "all"}
+            data-testid="vault-category-all"
+            onClick={() => setCategory("all")}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap transition"
+            style={
+              category === "all"
+                ? {
+                    backgroundColor: "var(--as-accent-soft)",
+                    borderColor: "var(--as-accent-border)",
+                    color: "var(--as-accent)",
+                  }
+                : {
+                    backgroundColor: "transparent",
+                    borderColor: "var(--as-hairline)",
+                    color: "var(--as-ink-secondary)",
+                  }
+            }
           >
-            <Plus className="h-3.5 w-3.5" />
-            <span>
-              {tab === "bookmarks"
-                ? isZh
-                  ? "收藏网站"
-                  : "Add Site"
-                : isZh
-                  ? "新建提示语"
-                  : "New Prompt"}
-            </span>
+            <span>{isZh ? "全部" : "All"}</span>
+            <span className="tabular-nums text-[11px] opacity-70">{totalTabCount}</span>
           </button>
 
-          <MoreMenu
-            testId="vault-more-menu"
-            title={isZh ? "更多操作" : "More"}
-            items={[
-              {
-                id: "vault-import",
-                label:
-                  tab === "bookmarks"
-                    ? isZh
-                      ? "导入浏览器书签 (HTML / JSON)"
-                      : "Import Bookmarks"
-                    : isZh
-                      ? "导入提示语 (JSON / MD)"
-                      : "Import Prompts",
-                icon: Upload,
-                onClick: () => importInputRef.current?.click(),
-              },
-              {
-                id: "vault-export",
-                label:
-                  tab === "bookmarks"
-                    ? isZh
-                      ? "导出书签 (JSON)"
-                      : "Export Bookmarks"
-                    : isZh
-                      ? "导出提示语 (JSON)"
-                      : "Export Prompts",
-                icon: Download,
-                onClick: handleExport,
-              },
-            ]}
-          />
+          {categoryCounts.map((c) => {
+            const active = category === c.name;
+            return (
+              <button
+                key={c.name}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`vault-category-${c.name}`}
+                onClick={() => setCategory(active ? "all" : c.name)}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap transition hover:border-[var(--as-border-strong)]"
+                style={
+                  active
+                    ? {
+                        backgroundColor: "var(--as-accent-soft)",
+                        borderColor: "var(--as-accent-border)",
+                        color: "var(--as-accent)",
+                      }
+                    : {
+                        backgroundColor: "transparent",
+                        borderColor: "var(--as-hairline)",
+                        color: "var(--as-ink-secondary)",
+                      }
+                }
+              >
+                <span>{c.name}</span>
+                <span className="tabular-nums text-[11px] opacity-70">{c.count}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -576,6 +689,7 @@ export function VaultView({ store }: VaultViewProps) {
           {filteredBookmarks.map((bm) => {
             const host = getHostname(bm.url);
             const showFallback = failedFavicons.has(bm.id);
+            const justCopied = copiedBmId === bm.id;
             return (
               <div
                 key={bm.id}
@@ -626,9 +740,37 @@ export function VaultView({ store }: VaultViewProps) {
                 </div>
 
                 <div
-                  className="flex shrink-0 items-center gap-1"
+                  className="flex shrink-0 items-center gap-0.5"
                   onClick={(e) => e.stopPropagation()}
                 >
+                  <button
+                    type="button"
+                    data-testid={`bookmark-copy-${bm.id}`}
+                    title={isZh ? "复制链接" : "Copy link"}
+                    onClick={() => void handleCopyBookmarkUrl(bm)}
+                    className={`rounded-lg p-1.5 transition hover:bg-[var(--as-nav-hover-bg)] ${
+                      justCopied ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                    }`}
+                    style={{
+                      color: justCopied ? "var(--as-sage)" : "var(--as-ink-muted)",
+                    }}
+                  >
+                    {justCopied ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`bookmark-edit-${bm.id}`}
+                    title={isZh ? "编辑网站" : "Edit bookmark"}
+                    onClick={() => openEditBookmark(bm)}
+                    className="rounded-lg p-1.5 opacity-0 transition group-hover:opacity-100 hover:bg-[var(--as-nav-hover-bg)]"
+                    style={{ color: "var(--as-ink-muted)" }}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
                   <button
                     type="button"
                     title={isZh ? "置顶到快捷框" : "Pin"}
@@ -651,6 +793,7 @@ export function VaultView({ store }: VaultViewProps) {
                   </button>
                   <button
                     type="button"
+                    title={isZh ? "删除" : "Delete"}
                     onClick={() => store.deleteBookmark(bm.id)}
                     className="rounded-lg p-1.5 opacity-0 transition group-hover:opacity-100 hover:bg-[var(--as-warm-soft)]"
                     style={{ color: "var(--as-warm)" }}
@@ -806,6 +949,90 @@ export function VaultView({ store }: VaultViewProps) {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Edit Bookmark Modal */}
+      {editingBookmark && (
+        <div
+          onClick={() => setEditingBookmark(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveBookmarkEdit}
+            className="as-sheet w-full max-w-md space-y-3 rounded-2xl p-5"
+            style={{ boxShadow: "var(--as-shadow-float)" }}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold">
+                {isZh ? "编辑常用网站" : "Edit Bookmark"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingBookmark(null)}
+                className="as-icon-btn rounded-lg p-1"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-2.5 text-xs">
+              <label className="block space-y-1">
+                <span style={{ color: "var(--as-ink-muted)" }}>
+                  {isZh ? "网站名称" : "Title"}
+                </span>
+                <input
+                  autoFocus
+                  data-testid="edit-bookmark-title"
+                  value={editBmTitle}
+                  onChange={(e) => setEditBmTitle(e.target.value)}
+                  placeholder={isZh ? "网站名称" : "Site title"}
+                  className="as-input w-full rounded-xl px-3 py-2 text-xs"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span style={{ color: "var(--as-ink-muted)" }}>
+                  {isZh ? "网址" : "URL"}
+                </span>
+                <input
+                  required
+                  data-testid="edit-bookmark-url"
+                  value={editBmUrl}
+                  onChange={(e) => setEditBmUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="as-input w-full rounded-xl px-3 py-2 text-xs"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span style={{ color: "var(--as-ink-muted)" }}>
+                  {isZh ? "分类" : "Category"}
+                </span>
+                <input
+                  data-testid="edit-bookmark-category"
+                  value={editBmCat}
+                  onChange={(e) => setEditBmCat(e.target.value)}
+                  placeholder={isZh ? "分类" : "Category"}
+                  className="as-input w-full rounded-xl px-3 py-2 text-xs"
+                />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditingBookmark(null)}
+                className="as-btn-ghost rounded-xl px-3.5 py-1.5 text-xs"
+              >
+                {isZh ? "取消" : "Cancel"}
+              </button>
+              <button
+                type="submit"
+                data-testid="edit-bookmark-save"
+                className="as-btn-primary rounded-xl px-4 py-1.5 text-xs font-medium"
+              >
+                {isZh ? "保存" : "Save"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

@@ -25,16 +25,22 @@ export type NavTab =
   | "settings";
 
 export type Locale = "zh-CN" | "en-US";
-export type ColorPalette =
-  | "porcelain"
-  | "graphite"
-  | "catppuccin"
-  | "nord"
-  | "everforest"
-  | "rosepine"
-  | "oriental"
-  | "dopamine"
-  | "pioneer";
+export const VALID_COLOR_PALETTES = [
+  "crimson",
+  "porcelain",
+  "graphite",
+  "oriental",
+  "everforest",
+] as const;
+
+export type ColorPalette = (typeof VALID_COLOR_PALETTES)[number];
+
+export function isValidColorPalette(value: unknown): value is ColorPalette {
+  return (
+    typeof value === "string" &&
+    (VALID_COLOR_PALETTES as readonly string[]).includes(value)
+  );
+}
 
 export interface SyncMeta {
   updatedAt?: number;

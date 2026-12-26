@@ -2,10 +2,13 @@ import { useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  CalendarDays,
   CalendarPlus,
   CheckCircle2,
   Circle,
   Columns3,
+  Eye,
+  EyeOff,
   FileText,
   ListTodo,
   Plus,
@@ -16,7 +19,12 @@ import {
 import { SelectMenu } from "@shared/components/SelectMenu";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { Priority, TaskItem, TaskStatus } from "@shared/types/workspace";
-import { createId, getTodayISO } from "@shared/utils/date";
+import {
+  addDaysISO,
+  createId,
+  getTodayISO,
+  getWeekDates,
+} from "@shared/utils/date";
 
 interface TasksViewProps {
   store: WorkspaceStore;
@@ -26,13 +34,21 @@ interface TasksViewProps {
 const STATUS_FLOW: TaskStatus[] = ["todo", "in_progress", "done"];
 
 export function TasksView({ store, onOpenNote }: TasksViewProps) {
-  const { workspace, t } = store;
+  const { workspace, locale, t } = store;
+  const isZh = locale === "zh-CN";
+  const today = getTodayISO();
+  const tomorrow = addDaysISO(today, 1);
+  const weekDates = useMemo(() => getWeekDates(today), [today]);
+  const endOfWeek = weekDates[6];
+
   const [viewMode, setViewMode] = useState<"list" | "kanban">("list");
   const [search, setSearch] = useState("");
   const [priorityFilter, setPriorityFilter] = useState<"all" | Priority>("all");
   const [tagFilter, setTagFilter] = useState<string>("all");
+  const [hideCompleted, setHideCompleted] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newPriority, setNewPriority] = useState<Priority>("medium");
+  const [newDueDate, setNewDueDate] = useState<string>(today);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
@@ -43,9 +59,15 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
     return Array.from(set);
   }, [workspace.tasks]);
 
+  const completedCount = useMemo(
+    () => workspace.tasks.filter((item) => item.completed).length,
+    [workspace.tasks]
+  );
+
   const filteredTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     return workspace.tasks.filter((item) => {
+      if (hideCompleted && item.completed) return false;
       if (priorityFilter !== "all" && item.priority !== priorityFilter) return false;
       if (tagFilter !== "all" && !item.tags.includes(tagFilter)) return false;
       if (
@@ -57,7 +79,7 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
       }
       return true;
     });
-  }, [workspace.tasks, search, priorityFilter, tagFilter]);
+  }, [workspace.tasks, search, priorityFilter, tagFilter, hideCompleted]);
 
   const selectedTask = useMemo(
     () => workspace.tasks.find((item) => item.id === selectedTaskId) ?? null,
@@ -66,7 +88,11 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
 
   const handleQuickCreate = () => {
     if (!newTitle.trim()) return;
-    store.addTask({ title: newTitle.trim(), priority: newPriority });
+    store.addTask({
+      title: newTitle.trim(),
+      priority: newPriority,
+      dueDate: newDueDate,
+    });
     setNewTitle("");
   };
 
@@ -89,15 +115,69 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
 
   const priorityMeta = (p: Priority) => {
     if (p === "high")
-      return { label: t("priorityHigh"), bg: "var(--as-warm-soft)", color: "var(--as-warm)" };
+      return {
+        label: t("priorityHigh"),
+        bg: "var(--as-warm-soft)",
+        color: "var(--as-warm)",
+        dot: "var(--as-warm)",
+      };
     if (p === "medium")
-      return { label: t("priorityMedium"), bg: "var(--as-ochre-soft)", color: "var(--as-ochre)" };
+      return {
+        label: t("priorityMedium"),
+        bg: "var(--as-ochre-soft)",
+        color: "var(--as-ochre)",
+        dot: "var(--as-ochre)",
+      };
     return {
       label: t("priorityLow"),
       bg: "var(--as-surface-subtle)",
       color: "var(--as-ink-muted)",
+      dot: "var(--as-ink-muted)",
     };
   };
+
+  const dueDateBadge = (dueDate?: string, completed?: boolean) => {
+    if (!dueDate) return null;
+    if (dueDate === today) {
+      return {
+        label: t("today"),
+        bg: "var(--as-accent)",
+        color: "var(--as-accent-fg)",
+      };
+    }
+    if (dueDate === tomorrow) {
+      return {
+        label: isZh ? "明天" : "Tomorrow",
+        bg: "var(--as-ochre-soft)",
+        color: "var(--as-ochre)",
+      };
+    }
+    if (dueDate < today && !completed) {
+      return {
+        label: `${dueDate.slice(5)} ${isZh ? "已过期" : "Overdue"}`,
+        bg: "var(--as-warm-soft)",
+        color: "var(--as-warm)",
+      };
+    }
+    if (weekDates.includes(dueDate)) {
+      return {
+        label: isZh ? `本周 · ${dueDate.slice(5)}` : `Week · ${dueDate.slice(5)}`,
+        bg: "var(--as-accent-soft)",
+        color: "var(--as-accent)",
+      };
+    }
+    return {
+      label: dueDate.slice(5),
+      bg: "var(--as-surface-subtle)",
+      color: "var(--as-ink-secondary)",
+    };
+  };
+
+  const duePresets = [
+    { id: "today", label: t("today"), value: today },
+    { id: "tomorrow", label: isZh ? "明天" : "Tomorrow", value: tomorrow },
+    { id: "week", label: isZh ? "本周" : "This Week", value: endOfWeek },
+  ];
 
   const columns: { status: TaskStatus; title: string; dot: string }[] = [
     { status: "todo", title: t("statusTodo"), dot: "var(--as-ochre)" },
@@ -105,109 +185,326 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
     { status: "done", title: t("statusDone"), dot: "var(--as-sage)" },
   ];
 
+  const hasActiveFilters =
+    priorityFilter !== "all" ||
+    tagFilter !== "all" ||
+    search.trim().length > 0 ||
+    hideCompleted;
+
   return (
-    <div className="space-y-5">
-      {/* 工具栏 */}
-      <div className="as-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            className="inline-flex rounded-xl p-0.5"
-            style={{
-              backgroundColor: "var(--as-surface-subtle)",
-              border: "1px solid var(--as-border)",
-            }}
-          >
-            <button
-              type="button"
-              data-testid="tasks-view-list"
-              onClick={() => setViewMode("list")}
-              style={
-                viewMode === "list"
-                  ? { backgroundColor: "var(--as-surface)", color: "var(--as-accent)" }
-                  : { color: "var(--as-ink-secondary)" }
-              }
-              className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition"
+    <div className="space-y-4">
+      {/* 顶部工具栏：第一行视图/搜索/快速新建；第二行一键胶囊筛选条 */}
+      <div className="as-card space-y-3 rounded-2xl p-4">
+        {/* 第一行：视图切换 + 搜索 + 快速新建（含紧凑优先级与到期胶囊） */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="inline-flex rounded-xl p-0.5"
+              style={{
+                backgroundColor: "var(--as-surface-subtle)",
+                border: "1px solid var(--as-border)",
+              }}
             >
-              <ListTodo className="h-3.5 w-3.5" />
-              <span>{t("viewList")}</span>
-            </button>
-            <button
-              type="button"
-              data-testid="tasks-view-kanban"
-              onClick={() => setViewMode("kanban")}
-              style={
-                viewMode === "kanban"
-                  ? { backgroundColor: "var(--as-surface)", color: "var(--as-accent)" }
-                  : { color: "var(--as-ink-secondary)" }
-              }
-              className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition"
-            >
-              <Columns3 className="h-3.5 w-3.5" />
-              <span>{t("viewKanban")}</span>
-            </button>
+              <button
+                type="button"
+                data-testid="tasks-view-list"
+                onClick={() => setViewMode("list")}
+                style={
+                  viewMode === "list"
+                    ? { backgroundColor: "var(--as-surface)", color: "var(--as-accent)" }
+                    : { color: "var(--as-ink-secondary)" }
+                }
+                className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition"
+              >
+                <ListTodo className="h-3.5 w-3.5" />
+                <span>{t("viewList")}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="tasks-view-kanban"
+                onClick={() => setViewMode("kanban")}
+                style={
+                  viewMode === "kanban"
+                    ? { backgroundColor: "var(--as-surface)", color: "var(--as-accent)" }
+                    : { color: "var(--as-ink-secondary)" }
+                }
+                className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition"
+              >
+                <Columns3 className="h-3.5 w-3.5" />
+                <span>{t("viewKanban")}</span>
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5"
+                style={{ color: "var(--as-ink-muted)" }}
+              />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t("searchTasksPlaceholder")}
+                className="as-input w-44 rounded-xl py-1.5 pr-7 pl-8 text-xs"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  className="absolute top-1.5 right-1.5 rounded p-0.5 hover:bg-[var(--as-surface-subtle)]"
+                  style={{ color: "var(--as-ink-muted)" }}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5"
-              style={{ color: "var(--as-ink-muted)" }}
-            />
+          {/* 快速新建栏 */}
+          <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
             <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t("searchTasksPlaceholder")}
-              className="as-input w-48 rounded-xl py-1.5 pr-3 pl-8 text-xs"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleQuickCreate()}
+              placeholder={t("newTaskPlaceholder")}
+              className="as-input min-w-44 flex-1 rounded-xl px-3 py-1.5 text-xs sm:max-w-72"
             />
+
+            {/* 3 个紧凑直觉优先级胶囊 */}
+            <div
+              className="inline-flex items-center rounded-xl p-0.5"
+              style={{
+                backgroundColor: "var(--as-surface-subtle)",
+                border: "1px solid var(--as-border)",
+              }}
+              role="group"
+              aria-label={isZh ? "新建任务优先级" : "New task priority"}
+            >
+              {(["high", "medium", "low"] as Priority[]).map((p) => {
+                const meta = priorityMeta(p);
+                const active = newPriority === p;
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    data-testid={`tasks-new-priority-${p}`}
+                    onClick={() => setNewPriority(p)}
+                    className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: "var(--as-surface)",
+                            color: meta.color,
+                            boxShadow: "0 1px 2px rgba(0,0,0,0.06)",
+                          }
+                        : { color: "var(--as-ink-muted)" }
+                    }
+                  >
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{
+                        backgroundColor: meta.dot,
+                        opacity: active ? 1 : 0.45,
+                      }}
+                    />
+                    <span>{meta.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 到期快捷标签 */}
+            <div
+              className="hidden items-center rounded-xl p-0.5 xl:inline-flex"
+              style={{
+                backgroundColor: "var(--as-surface-subtle)",
+                border: "1px solid var(--as-border)",
+              }}
+              role="group"
+              aria-label={isZh ? "快捷到期日" : "Quick due date"}
+            >
+              {duePresets.map((preset) => {
+                const active = newDueDate === preset.value;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-testid={`tasks-new-due-${preset.id}`}
+                    onClick={() => setNewDueDate(preset.value)}
+                    className="rounded-lg px-2 py-1 text-[11px] font-medium transition"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: "var(--as-surface)",
+                            color: "var(--as-accent)",
+                            boxShadow: "0 1px 2px rgba(0,0,0,0.06)",
+                          }
+                        : { color: "var(--as-ink-muted)" }
+                    }
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleQuickCreate}
+              className="as-btn-primary flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{t("add")}</span>
+            </button>
           </div>
-
-          <SelectMenu<"all" | Priority>
-            value={priorityFilter}
-            onChange={setPriorityFilter}
-            options={[
-              { value: "all", label: t("all") },
-              { value: "high", label: t("priorityHigh"), dotColor: "var(--as-warm)" },
-              { value: "medium", label: t("priorityMedium"), dotColor: "var(--as-ochre)" },
-              { value: "low", label: t("priorityLow"), dotColor: "var(--as-ink-muted)" },
-            ]}
-          />
-
-          {allTags.length > 0 && (
-            <SelectMenu
-              value={tagFilter}
-              onChange={setTagFilter}
-              options={[
-                { value: "all", label: `#${t("all")}` },
-                ...allTags.map((tg) => ({ value: tg, label: `#${tg}` })),
-              ]}
-            />
-          )}
         </div>
 
-        <div className="flex flex-1 items-center justify-end gap-2">
-          <input
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleQuickCreate()}
-            placeholder={t("newTaskPlaceholder")}
-            className="as-input min-w-44 flex-1 rounded-xl px-3 py-1.5 text-xs sm:max-w-72"
-          />
-          <SelectMenu<Priority>
-            value={newPriority}
-            onChange={setNewPriority}
-            align="right"
-            options={[
-              { value: "high", label: t("priorityHigh"), dotColor: "var(--as-warm)" },
-              { value: "medium", label: t("priorityMedium"), dotColor: "var(--as-ochre)" },
-              { value: "low", label: t("priorityLow"), dotColor: "var(--as-ink-muted)" },
-            ]}
-          />
+        {/* 第二行：一键横向胶囊筛选条（优先级分段 + 横向滚动标签胶囊 + 隐藏已完成开关） */}
+        <div
+          className="flex flex-wrap items-center justify-between gap-2.5 border-t pt-3"
+          style={{ borderColor: "var(--as-hairline)" }}
+        >
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+            {/* 优先级分段胶囊：全部 | 高 | 中 | 低 */}
+            <div
+              className="inline-flex shrink-0 items-center rounded-xl p-0.5"
+              style={{
+                backgroundColor: "var(--as-surface-subtle)",
+                border: "1px solid var(--as-border)",
+              }}
+              role="group"
+              aria-label={isZh ? "按优先级筛选" : "Filter by priority"}
+            >
+              {(
+                [
+                  { value: "all", label: t("all"), dot: undefined },
+                  { value: "high", label: t("priorityHigh"), dot: "var(--as-warm)" },
+                  { value: "medium", label: t("priorityMedium"), dot: "var(--as-ochre)" },
+                  { value: "low", label: t("priorityLow"), dot: "var(--as-ink-muted)" },
+                ] as { value: "all" | Priority; label: string; dot?: string }[]
+              ).map((opt) => {
+                const active = priorityFilter === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    data-testid={`tasks-filter-priority-${opt.value}`}
+                    onClick={() => setPriorityFilter(opt.value)}
+                    className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: "var(--as-surface)",
+                            color: opt.dot ?? "var(--as-accent)",
+                            boxShadow: "0 1px 2px rgba(0,0,0,0.06)",
+                          }
+                        : { color: "var(--as-ink-secondary)" }
+                    }
+                  >
+                    {opt.dot && (
+                      <span
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{
+                          backgroundColor: opt.dot,
+                          opacity: active ? 1 : 0.65,
+                        }}
+                      />
+                    )}
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 可横向滚动的标签胶囊 */}
+            {allTags.length > 0 && (
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
+                <button
+                  type="button"
+                  data-testid="tasks-filter-tag-all"
+                  onClick={() => setTagFilter("all")}
+                  className="shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition"
+                  style={
+                    tagFilter === "all"
+                      ? {
+                          backgroundColor: "var(--as-accent-soft)",
+                          borderColor: "var(--as-accent-border)",
+                          color: "var(--as-accent)",
+                        }
+                      : {
+                          backgroundColor: "transparent",
+                          borderColor: "var(--as-hairline)",
+                          color: "var(--as-ink-secondary)",
+                        }
+                  }
+                >
+                  #{t("all")}
+                </button>
+                {allTags.map((tg) => {
+                  const active = tagFilter === tg;
+                  return (
+                    <button
+                      key={tg}
+                      type="button"
+                      data-testid={`tasks-filter-tag-${tg}`}
+                      onClick={() => setTagFilter(active ? "all" : tg)}
+                      className="shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition hover:border-[var(--as-border-strong)]"
+                      style={
+                        active
+                          ? {
+                              backgroundColor: "var(--as-accent-soft)",
+                              borderColor: "var(--as-accent-border)",
+                              color: "var(--as-accent)",
+                            }
+                          : {
+                              backgroundColor: "transparent",
+                              borderColor: "var(--as-hairline)",
+                              color: "var(--as-ink-secondary)",
+                            }
+                      }
+                    >
+                      #{tg}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* 一键切换：隐藏已完成 / 显示全部 */}
           <button
             type="button"
-            onClick={handleQuickCreate}
-            className="as-btn-primary flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium"
+            data-testid="tasks-toggle-completed"
+            onClick={() => setHideCompleted((v) => !v)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition"
+            style={
+              hideCompleted
+                ? {
+                    backgroundColor: "var(--as-accent-soft)",
+                    borderColor: "var(--as-accent-border)",
+                    color: "var(--as-accent)",
+                  }
+                : {
+                    backgroundColor: "transparent",
+                    borderColor: "var(--as-hairline)",
+                    color: "var(--as-ink-secondary)",
+                  }
+            }
           >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{t("add")}</span>
+            {hideCompleted ? (
+              <>
+                <Eye className="h-3.5 w-3.5" />
+                <span>
+                  {isZh
+                    ? `显示全部${completedCount > 0 ? ` (${completedCount})` : ""}`
+                    : `Show All${completedCount > 0 ? ` (${completedCount})` : ""}`}
+                </span>
+              </>
+            ) : (
+              <>
+                <EyeOff className="h-3.5 w-3.5" />
+                <span>{isZh ? "隐藏已完成" : "Hide Done"}</span>
+              </>
+            )}
           </button>
         </div>
       </div>
@@ -215,241 +512,291 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
       {/* 清单视图 */}
       {viewMode === "list" ? (
         <div className="as-card divide-y rounded-2xl" style={{ borderColor: "var(--as-border)" }}>
-          {filteredTasks.map((task) => {
-            const p = priorityMeta(task.priority);
-            const subDone = task.subtasks.filter((s) => s.completed).length;
-            const linkedNote = task.linkedNoteId
-              ? workspace.notes.find((n) => n.id === task.linkedNoteId)
-              : null;
-            return (
-              <div
-                key={task.id}
-                style={{ borderColor: "var(--as-hairline)" }}
-                className="group flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition hover:bg-[var(--as-nav-hover-bg)]"
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      store.updateTask(task.id, { completed: !task.completed })
-                    }
-                  >
-                    {task.completed ? (
-                      <CheckCircle2
-                        className="h-4 w-4"
-                        style={{ color: "var(--as-sage)" }}
-                      />
-                    ) : (
-                      <Circle
-                        className="h-4 w-4"
-                        style={{ color: "var(--as-ink-muted)" }}
-                      />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTaskId(task.id)}
-                    className={`min-w-0 flex-1 truncate text-left text-sm font-medium hover:underline ${
-                      task.completed ? "line-through opacity-55" : ""
-                    }`}
-                  >
-                    {task.title}
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  {task.external && (
-                    <a
-                      href={task.external.url || "#"}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={(e) => {
-                        if (!task.external?.url) e.preventDefault();
-                      }}
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold hover:underline"
-                      style={{
-                        backgroundColor: "var(--as-surface-subtle)",
-                        color: "var(--as-ink-secondary)",
-                      }}
-                    >
-                      <span>{task.external.label ?? task.external.externalId}</span>
-                      {task.external.url && <span>↗</span>}
-                    </a>
-                  )}
-                  {task.dueDate === getTodayISO() && (
-                    <span
-                      className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                      style={{
-                        backgroundColor: "var(--as-accent)",
-                        color: "var(--as-accent-fg)",
-                      }}
-                    >
-                      {t("today")}
-                    </span>
-                  )}
-                  {task.subtasks.length > 0 && (
-                    <span
-                      className="tabular-nums rounded-md px-2 py-0.5 text-[11px]"
-                      style={{
-                        backgroundColor: "var(--as-surface-subtle)",
-                        color: "var(--as-ink-secondary)",
-                      }}
-                    >
-                      {subDone}/{task.subtasks.length}
-                    </span>
-                  )}
-                  {task.tags.map((tg) => (
-                    <span
-                      key={tg}
-                      className="rounded-md px-2 py-0.5 text-[11px]"
-                      style={{
-                        backgroundColor: "var(--as-surface-subtle)",
-                        color: "var(--as-ink-secondary)",
-                      }}
-                    >
-                      #{tg}
-                    </span>
-                  ))}
-                  <span
-                    className="rounded-full px-2 py-0.5 text-[11px] font-medium"
-                    style={{ backgroundColor: p.bg, color: p.color }}
-                  >
-                    {p.label}
-                  </span>
-                  {linkedNote && (
+          {filteredTasks.length === 0 ? (
+            <div
+              className="flex flex-col items-center justify-center gap-2 py-14 text-xs"
+              style={{ color: "var(--as-ink-muted)" }}
+            >
+              <span>
+                {hasActiveFilters
+                  ? isZh
+                    ? "当前筛选下没有匹配的任务"
+                    : "No tasks match your filters"
+                  : isZh
+                    ? "还没有任务，在上方写下第一条吧"
+                    : "No tasks yet"}
+              </span>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPriorityFilter("all");
+                    setTagFilter("all");
+                    setSearch("");
+                    setHideCompleted(false);
+                  }}
+                  className="as-btn-ghost rounded-lg px-3 py-1 text-xs font-medium"
+                >
+                  {isZh ? "清除筛选" : "Clear filters"}
+                </button>
+              )}
+            </div>
+          ) : (
+            filteredTasks.map((task) => {
+              const p = priorityMeta(task.priority);
+              const due = dueDateBadge(task.dueDate, task.completed);
+              const subDone = task.subtasks.filter((s) => s.completed).length;
+              const linkedNote = task.linkedNoteId
+                ? workspace.notes.find((n) => n.id === task.linkedNoteId)
+                : null;
+              return (
+                <div
+                  key={task.id}
+                  style={{ borderColor: "var(--as-hairline)" }}
+                  className="group flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition hover:bg-[var(--as-nav-hover-bg)]"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => onOpenNote(linkedNote.id)}
-                      className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px]"
-                      style={{
-                        backgroundColor: "var(--as-accent-soft)",
-                        color: "var(--as-accent)",
-                      }}
+                      onClick={() =>
+                        store.updateTask(task.id, { completed: !task.completed })
+                      }
                     >
-                      <FileText className="h-3 w-3" />
-                      <span className="max-w-24 truncate">{linkedNote.title}</span>
+                      {task.completed ? (
+                        <CheckCircle2
+                          className="h-4 w-4"
+                          style={{ color: "var(--as-sage)" }}
+                        />
+                      ) : (
+                        <Circle
+                          className="h-4 w-4"
+                          style={{ color: "var(--as-ink-muted)" }}
+                        />
+                      )}
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    title={t("scheduleToToday")}
-                    onClick={() => store.scheduleTaskToEvent(task, getTodayISO())}
-                    className="as-btn-ghost rounded-lg p-1.5"
-                  >
-                    <CalendarPlus className="h-3.5 w-3.5" />
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTaskId(task.id)}
+                      className={`min-w-0 flex-1 truncate text-left text-sm font-medium hover:underline ${
+                        task.completed ? "line-through opacity-55" : ""
+                      }`}
+                    >
+                      {task.title}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {task.external && (
+                      <a
+                        href={task.external.url || "#"}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => {
+                          if (!task.external?.url) e.preventDefault();
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold hover:underline"
+                        style={{
+                          backgroundColor: "var(--as-surface-subtle)",
+                          color: "var(--as-ink-secondary)",
+                        }}
+                      >
+                        <span>{task.external.label ?? task.external.externalId}</span>
+                        {task.external.url && <span>↗</span>}
+                      </a>
+                    )}
+                    {due && (
+                      <span
+                        className="tabular-nums rounded-full px-2 py-0.5 text-[11px] font-medium"
+                        style={{
+                          backgroundColor: due.bg,
+                          color: due.color,
+                        }}
+                      >
+                        {due.label}
+                      </span>
+                    )}
+                    {task.subtasks.length > 0 && (
+                      <span
+                        className="tabular-nums rounded-md px-2 py-0.5 text-[11px]"
+                        style={{
+                          backgroundColor: "var(--as-surface-subtle)",
+                          color: "var(--as-ink-secondary)",
+                        }}
+                      >
+                        {subDone}/{task.subtasks.length}
+                      </span>
+                    )}
+                    {task.tags.map((tg) => (
+                      <button
+                        key={tg}
+                        type="button"
+                        onClick={() => setTagFilter(tagFilter === tg ? "all" : tg)}
+                        className="rounded-md px-2 py-0.5 text-[11px] transition hover:opacity-80"
+                        style={{
+                          backgroundColor: "var(--as-surface-subtle)",
+                          color: "var(--as-ink-secondary)",
+                        }}
+                      >
+                        #{tg}
+                      </button>
+                    ))}
+                    <span
+                      className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                      style={{ backgroundColor: p.bg, color: p.color }}
+                    >
+                      {p.label}
+                    </span>
+                    {linkedNote && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenNote(linkedNote.id)}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px]"
+                        style={{
+                          backgroundColor: "var(--as-accent-soft)",
+                          color: "var(--as-accent)",
+                        }}
+                      >
+                        <FileText className="h-3 w-3" />
+                        <span className="max-w-24 truncate">{linkedNote.title}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      title={t("scheduleToToday")}
+                      onClick={() => store.scheduleTaskToEvent(task, today)}
+                      className="as-btn-ghost rounded-lg p-1.5"
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
       ) : (
         /* 三列看板视图 */
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {columns.map((col) => {
-            const items = filteredTasks.filter((item) => item.status === col.status);
-            return (
-              <div
-                key={col.status}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => {
-                  if (dragTaskId) {
-                    store.updateTask(dragTaskId, { status: col.status });
-                    setDragTaskId(null);
-                  }
-                }}
-                className="as-card flex min-h-[460px] flex-col rounded-2xl p-4"
-              >
-                <div className="mb-3 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+        <div
+          className={`grid grid-cols-1 gap-4 ${
+            hideCompleted ? "md:grid-cols-2" : "md:grid-cols-3"
+          }`}
+        >
+          {columns
+            .filter((col) => !(hideCompleted && col.status === "done"))
+            .map((col) => {
+              const items = filteredTasks.filter((item) => item.status === col.status);
+              return (
+                <div
+                  key={col.status}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => {
+                    if (dragTaskId) {
+                      store.updateTask(dragTaskId, { status: col.status });
+                      setDragTaskId(null);
+                    }
+                  }}
+                  className="as-card flex min-h-[460px] flex-col rounded-2xl p-4"
+                >
+                  <div className="mb-3 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: col.dot }}
+                      />
+                      <span className="text-sm font-semibold">{col.title}</span>
+                    </div>
                     <span
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{ backgroundColor: col.dot }}
-                    />
-                    <span className="text-sm font-semibold">{col.title}</span>
+                      className="tabular-nums rounded-full px-2 py-0.5 text-xs font-semibold"
+                      style={{
+                        backgroundColor: "var(--as-surface-subtle)",
+                        color: "var(--as-ink-secondary)",
+                      }}
+                    >
+                      {items.length}
+                    </span>
                   </div>
-                  <span
-                    className="tabular-nums rounded-full px-2 py-0.5 text-xs font-semibold"
-                    style={{
-                      backgroundColor: "var(--as-surface-subtle)",
-                      color: "var(--as-ink-secondary)",
-                    }}
-                  >
-                    {items.length}
-                  </span>
-                </div>
 
-                <div className="flex-1 space-y-2.5">
-                  {items.map((task) => {
-                    const p = priorityMeta(task.priority);
-                    const subDone = task.subtasks.filter((s) => s.completed).length;
-                    return (
-                      <div
-                        key={task.id}
-                        draggable
-                        onDragStart={() => setDragTaskId(task.id)}
-                        className="cursor-grab rounded-xl border p-3 transition hover:border-[var(--as-accent)]"
-                        style={{
-                          backgroundColor: "var(--as-surface-subtle)",
-                          borderColor: "var(--as-border)",
-                        }}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedTaskId(task.id)}
-                            className="text-left text-sm font-medium hover:underline"
-                          >
-                            {task.title}
-                          </button>
-                          <span
-                            className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium"
-                            style={{ backgroundColor: p.bg, color: p.color }}
-                          >
-                            {p.label}
-                          </span>
-                        </div>
+                  <div className="flex-1 space-y-2.5">
+                    {items.map((task) => {
+                      const p = priorityMeta(task.priority);
+                      const due = dueDateBadge(task.dueDate, task.completed);
+                      const subDone = task.subtasks.filter((s) => s.completed).length;
+                      return (
+                        <div
+                          key={task.id}
+                          draggable
+                          onDragStart={() => setDragTaskId(task.id)}
+                          className="cursor-grab rounded-xl border p-3 transition hover:border-[var(--as-accent)]"
+                          style={{
+                            backgroundColor: "var(--as-surface-subtle)",
+                            borderColor: "var(--as-border)",
+                          }}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedTaskId(task.id)}
+                              className="text-left text-sm font-medium hover:underline"
+                            >
+                              {task.title}
+                            </button>
+                            <span
+                              className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium"
+                              style={{ backgroundColor: p.bg, color: p.color }}
+                            >
+                              {p.label}
+                            </span>
+                          </div>
 
-                        <div className="mt-2.5 flex items-center justify-between text-[11px]">
-                          <span style={{ color: "var(--as-ink-muted)" }}>
-                            {task.subtasks.length > 0
-                              ? `${subDone}/${task.subtasks.length}`
-                              : task.dueDate ?? ""}
-                          </span>
-                          <div className="flex items-center gap-1">
-                            {col.status !== "todo" && (
-                              <button
-                                type="button"
-                                aria-label={
-                                  store.locale === "zh-CN" ? "移至上一列" : "Move left"
-                                }
-                                onClick={() => handleStepStatus(task, -1)}
-                                className="as-btn-ghost rounded-md p-1"
-                              >
-                                <ArrowLeft className="h-3 w-3" />
-                              </button>
-                            )}
-                            {col.status !== "done" && (
-                              <button
-                                type="button"
-                                aria-label={
-                                  store.locale === "zh-CN" ? "移至下一列" : "Move right"
-                                }
-                                onClick={() => handleStepStatus(task, 1)}
-                                className="as-btn-ghost rounded-md p-1"
-                              >
-                                <ArrowRight className="h-3 w-3" />
-                              </button>
-                            )}
+                          <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px]">
+                            <div className="flex items-center gap-1.5">
+                              {due && (
+                                <span
+                                  className="tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                                  style={{ backgroundColor: due.bg, color: due.color }}
+                                >
+                                  {due.label}
+                                </span>
+                              )}
+                              {task.subtasks.length > 0 && (
+                                <span
+                                  className="tabular-nums"
+                                  style={{ color: "var(--as-ink-muted)" }}
+                                >
+                                  {subDone}/{task.subtasks.length}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              {col.status !== "todo" && (
+                                <button
+                                  type="button"
+                                  aria-label={isZh ? "移至上一列" : "Move left"}
+                                  onClick={() => handleStepStatus(task, -1)}
+                                  className="as-btn-ghost rounded-md p-1"
+                                >
+                                  <ArrowLeft className="h-3 w-3" />
+                                </button>
+                              )}
+                              {col.status !== "done" && (
+                                <button
+                                  type="button"
+                                  aria-label={isZh ? "移至下一列" : "Move right"}
+                                  onClick={() => handleStepStatus(task, 1)}
+                                  className="as-btn-ghost rounded-md p-1"
+                                >
+                                  <ArrowRight className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
         </div>
       )}
 
@@ -474,7 +821,7 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
               </button>
             </div>
 
-            <div className="space-y-3 text-xs">
+            <div className="space-y-3.5 text-xs">
               <input
                 value={selectedTask.title}
                 onChange={(e) =>
@@ -493,41 +840,175 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
                 className="as-input w-full resize-none rounded-xl px-3 py-2 text-xs"
               />
 
-              <div className="grid grid-cols-3 gap-2">
-                <SelectMenu<TaskStatus>
-                  value={selectedTask.status}
-                  size="md"
-                  onChange={(status) =>
-                    store.updateTask(selectedTask.id, { status })
-                  }
-                  options={[
-                    { value: "todo", label: t("statusTodo"), dotColor: "var(--as-ink-muted)" },
-                    { value: "in_progress", label: t("statusInProgress"), dotColor: "var(--as-accent)" },
-                    { value: "done", label: t("statusDone"), dotColor: "var(--as-sage)" },
-                  ]}
-                />
-                <SelectMenu<Priority>
-                  value={selectedTask.priority}
-                  size="md"
-                  onChange={(priority) =>
-                    store.updateTask(selectedTask.id, { priority })
-                  }
-                  options={[
-                    { value: "high", label: t("priorityHigh"), dotColor: "var(--as-warm)" },
-                    { value: "medium", label: t("priorityMedium"), dotColor: "var(--as-ochre)" },
-                    { value: "low", label: t("priorityLow"), dotColor: "var(--as-ink-muted)" },
-                  ]}
-                />
-                <input
-                  type="date"
-                  value={selectedTask.dueDate ?? ""}
-                  onChange={(e) =>
-                    store.updateTask(selectedTask.id, { dueDate: e.target.value })
-                  }
-                  className="as-input rounded-xl px-2.5 py-2 text-xs"
-                />
+              {/* 状态分段按钮 + 优先级分段按钮 */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <div
+                    className="text-[11px] font-medium"
+                    style={{ color: "var(--as-ink-muted)" }}
+                  >
+                    {isZh ? "状态" : "Status"}
+                  </div>
+                  <div
+                    className="grid grid-cols-3 rounded-xl p-0.5"
+                    style={{
+                      backgroundColor: "var(--as-surface-subtle)",
+                      border: "1px solid var(--as-border)",
+                    }}
+                  >
+                    {(
+                      [
+                        { value: "todo", label: t("statusTodo"), dot: "var(--as-ochre)" },
+                        {
+                          value: "in_progress",
+                          label: t("statusInProgress"),
+                          dot: "var(--as-accent)",
+                        },
+                        { value: "done", label: t("statusDone"), dot: "var(--as-sage)" },
+                      ] as { value: TaskStatus; label: string; dot: string }[]
+                    ).map((st) => {
+                      const active = selectedTask.status === st.value;
+                      return (
+                        <button
+                          key={st.value}
+                          type="button"
+                          data-testid={`task-detail-status-${st.value}`}
+                          onClick={() =>
+                            store.updateTask(selectedTask.id, { status: st.value })
+                          }
+                          className="flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition"
+                          style={
+                            active
+                              ? {
+                                  backgroundColor: "var(--as-surface)",
+                                  color: st.dot,
+                                  boxShadow: "0 1px 2px rgba(0,0,0,0.06)",
+                                }
+                              : { color: "var(--as-ink-secondary)" }
+                          }
+                        >
+                          <span
+                            className="h-1.5 w-1.5 rounded-full"
+                            style={{
+                              backgroundColor: st.dot,
+                              opacity: active ? 1 : 0.45,
+                            }}
+                          />
+                          <span>{st.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div
+                    className="text-[11px] font-medium"
+                    style={{ color: "var(--as-ink-muted)" }}
+                  >
+                    {isZh ? "优先级" : "Priority"}
+                  </div>
+                  <div
+                    className="grid grid-cols-3 rounded-xl p-0.5"
+                    style={{
+                      backgroundColor: "var(--as-surface-subtle)",
+                      border: "1px solid var(--as-border)",
+                    }}
+                  >
+                    {(["high", "medium", "low"] as Priority[]).map((p) => {
+                      const meta = priorityMeta(p);
+                      const active = selectedTask.priority === p;
+                      return (
+                        <button
+                          key={p}
+                          type="button"
+                          data-testid={`task-detail-priority-${p}`}
+                          onClick={() =>
+                            store.updateTask(selectedTask.id, { priority: p })
+                          }
+                          className="flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition"
+                          style={
+                            active
+                              ? {
+                                  backgroundColor: "var(--as-surface)",
+                                  color: meta.color,
+                                  boxShadow: "0 1px 2px rgba(0,0,0,0.06)",
+                                }
+                              : { color: "var(--as-ink-secondary)" }
+                          }
+                        >
+                          <span
+                            className="h-1.5 w-1.5 rounded-full"
+                            style={{
+                              backgroundColor: meta.dot,
+                              opacity: active ? 1 : 0.45,
+                            }}
+                          />
+                          <span>{meta.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
+              {/* 到期日 + 快捷日期标签（今天 / 明天 / 本周） */}
+              <div className="space-y-1.5">
+                <div
+                  className="flex items-center gap-1 text-[11px] font-medium"
+                  style={{ color: "var(--as-ink-muted)" }}
+                >
+                  <CalendarDays className="h-3 w-3" />
+                  <span>{isZh ? "到期时间" : "Due Date"}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1.5">
+                    {duePresets.map((preset) => {
+                      const active = selectedTask.dueDate === preset.value;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          data-testid={`task-detail-due-${preset.id}`}
+                          onClick={() =>
+                            store.updateTask(selectedTask.id, {
+                              dueDate: preset.value,
+                            })
+                          }
+                          className="rounded-full border px-2.5 py-1 text-xs font-medium transition"
+                          style={
+                            active
+                              ? {
+                                  backgroundColor: "var(--as-accent-soft)",
+                                  borderColor: "var(--as-accent-border)",
+                                  color: "var(--as-accent)",
+                                }
+                              : {
+                                  backgroundColor: "transparent",
+                                  borderColor: "var(--as-hairline)",
+                                  color: "var(--as-ink-secondary)",
+                                }
+                          }
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input
+                    type="date"
+                    value={selectedTask.dueDate ?? ""}
+                    onChange={(e) =>
+                      store.updateTask(selectedTask.id, {
+                        dueDate: e.target.value || undefined,
+                      })
+                    }
+                    className="as-input ml-auto rounded-xl px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              </div>
+
+              {/* 标签与关联笔记 */}
               <div className="grid grid-cols-2 gap-2">
                 <input
                   value={selectedTask.tags.join(", ")}

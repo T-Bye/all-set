@@ -69,9 +69,16 @@ pub async fn run_webdav_sync(
     endpoint: String,
     username: String,
     password: String,
-    keep_copy: bool,
+    keep_copy: Option<bool>,
 ) -> Result<SyncResult, AppError> {
-    let result = sync_with_webdav(&snapshot, &endpoint, &username, &password, keep_copy).await?;
+    let result = sync_with_webdav(
+        &snapshot,
+        &endpoint,
+        &username,
+        &password,
+        keep_copy.unwrap_or(false),
+    )
+    .await?;
     state.repository.save(&result.merged)?;
     let mut guard = state
         .snapshot
@@ -86,9 +93,9 @@ pub fn run_folder_sync(
     state: State<'_, AppState>,
     snapshot: WorkspaceSnapshot,
     folder_path: String,
-    keep_copy: bool,
+    keep_copy: Option<bool>,
 ) -> Result<SyncResult, AppError> {
-    let result = sync_with_folder(&snapshot, &folder_path, keep_copy)?;
+    let result = sync_with_folder(&snapshot, &folder_path, keep_copy.unwrap_or(false))?;
     state.repository.save(&result.merged)?;
     let mut guard = state
         .snapshot

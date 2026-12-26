@@ -5,6 +5,8 @@ import {
   Check,
   Clock,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   Flame,
   Plus,
@@ -84,6 +86,7 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
 
   const [quickTitle, setQuickTitle] = useState("");
   const [quickPriority, setQuickPriority] = useState<Priority>("high");
+  const [hideCompleted, setHideCompleted] = useState(false);
   const [noteInput, setNoteInput] = useState("");
   const [noteBlockType, setNoteBlockType] = useState<"todo" | "paragraph">("todo");
   const [scheduledToastId, setScheduledToastId] = useState<string | null>(null);
@@ -189,6 +192,9 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
     if (a.completed !== b.completed) return a.completed ? 1 : -1;
     return priorityOrder[a.priority] - priorityOrder[b.priority];
   });
+  const visibleTasks = hideCompleted
+    ? sortedTasks.filter((item) => !item.completed)
+    : sortedTasks;
 
   const completedTasks = workspace.tasks.filter((item) => item.completed).length;
   const totalTasks = workspace.tasks.length;
@@ -349,19 +355,56 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
       <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
         {/* Left (5 cols): Borderless Focus Task List */}
         <section className="as-sheet flex flex-col rounded-2xl p-5 md:col-span-6 lg:col-span-5">
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-3 flex items-center justify-between gap-2">
             <h3 className="text-[13.5px] font-semibold tracking-[-0.01em]">
               {t("todayPriorityTasks")}
             </h3>
-            <button
-              type="button"
-              onClick={() => onNavigate("tasks")}
-              className="flex items-center gap-0.5 text-[12px] font-medium transition hover:opacity-80"
-              style={{ color: "var(--as-ink-muted)" }}
-            >
-              <span>{t("viewAll")}</span>
-              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.7} />
-            </button>
+            <div className="flex items-center gap-2.5">
+              {completedTasks > 0 && (
+                <button
+                  type="button"
+                  data-testid="today-toggle-completed"
+                  onClick={() => setHideCompleted((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition"
+                  style={
+                    hideCompleted
+                      ? {
+                          backgroundColor: "var(--as-accent-soft)",
+                          color: "var(--as-accent)",
+                        }
+                      : {
+                          backgroundColor: "var(--as-surface-subtle)",
+                          color: "var(--as-ink-muted)",
+                        }
+                  }
+                >
+                  {hideCompleted ? (
+                    <>
+                      <Eye className="h-3 w-3" />
+                      <span>
+                        {isZh
+                          ? `显示已完成 (${completedTasks})`
+                          : `Show done (${completedTasks})`}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff className="h-3 w-3" />
+                      <span>{isZh ? "隐藏已完成" : "Hide done"}</span>
+                    </>
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onNavigate("tasks")}
+                className="flex items-center gap-0.5 text-[12px] font-medium transition hover:opacity-80"
+                style={{ color: "var(--as-ink-muted)" }}
+              >
+                <span>{t("viewAll")}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.7} />
+              </button>
+            </div>
           </div>
 
           {/* Frameless Inline Task Composer */}
@@ -427,7 +470,33 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
 
           {/* Hairline-divided borderless task rows */}
           <div className="flex-1 divide-y divide-[var(--as-hairline)]">
-            {sortedTasks.slice(0, 8).map((task) => {
+            {visibleTasks.length === 0 ? (
+              <div
+                className="flex flex-col items-center justify-center gap-2 py-10 text-center text-xs"
+                style={{ color: "var(--as-ink-muted)" }}
+              >
+                <span>
+                  {hideCompleted && completedTasks > 0
+                    ? isZh
+                      ? "今日待办已全部完成，松一口气吧"
+                      : "All tasks done for today"
+                    : isZh
+                      ? "今天还没有待办，在上方写下一条吧"
+                      : "No tasks yet"}
+                </span>
+                {hideCompleted && completedTasks > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setHideCompleted(false)}
+                    className="rounded-lg px-2.5 py-1 text-[11px] font-medium transition hover:bg-[var(--as-surface-subtle)]"
+                    style={{ color: "var(--as-accent)" }}
+                  >
+                    {isZh ? "查看已完成" : "Show completed"}
+                  </button>
+                )}
+              </div>
+            ) : (
+              visibleTasks.slice(0, 8).map((task) => {
               const subDone = task.subtasks.filter((s) => s.completed).length;
               const linkedNote = task.linkedNoteId
                 ? workspace.notes.find((n) => n.id === task.linkedNoteId)
@@ -549,7 +618,7 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
                   </div>
                 </div>
               );
-            })}
+            }))}
           </div>
         </section>
 

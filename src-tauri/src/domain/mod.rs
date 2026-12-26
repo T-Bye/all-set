@@ -26,14 +26,20 @@ pub struct SubTask {
 pub struct TaskItem {
     pub id: String,
     pub title: String,
+    #[serde(default)]
     pub description: Option<String>,
     pub status: String,
     pub completed: bool,
     pub priority: String,
+    #[serde(default)]
     pub due_date: Option<String>,
+    #[serde(default)]
     pub scheduled_time: Option<String>,
+    #[serde(default)]
     pub tags: Vec<String>,
+    #[serde(default)]
     pub subtasks: Vec<SubTask>,
+    #[serde(default)]
     pub linked_note_id: Option<String>,
     #[serde(default)]
     pub external: Option<ExternalRef>,
@@ -54,8 +60,11 @@ pub struct CalendarEvent {
     pub start_time: String,
     pub end_time: String,
     pub color: String,
+    #[serde(default)]
     pub meeting_url: Option<String>,
+    #[serde(default)]
     pub linked_task_ids: Vec<String>,
+    #[serde(default)]
     pub linked_note_ids: Vec<String>,
     #[serde(default)]
     pub external: Option<ExternalRef>,
@@ -73,6 +82,7 @@ pub struct HabitItem {
     pub id: String,
     pub name: String,
     pub color: String,
+    #[serde(default)]
     pub completed_dates: Vec<String>,
     #[serde(default)]
     pub updated_at: Option<u64>,
@@ -102,7 +112,9 @@ pub struct NoteBlock {
     pub id: String,
     pub block_type: String,
     pub content: String,
+    #[serde(default)]
     pub checked: Option<bool>,
+    #[serde(default)]
     pub linked_entity_id: Option<String>,
     #[serde(default)]
     pub updated_at: Option<u64>,
@@ -119,6 +131,7 @@ pub struct NotePage {
     pub icon: String,
     pub title: String,
     pub updated_at: String,
+    #[serde(default)]
     pub blocks: Vec<NoteBlock>,
     #[serde(default)]
     pub folder_id: Option<String>,

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   CURRENT_SCHEMA_VERSION,
+  isValidColorPalette,
   type AppInfo,
   type CalendarEvent,
   type ClippedWebPage,
@@ -10,6 +11,10 @@ import {
   type ExtensionSyncOutput,
   type FetchedRssResult,
   type McpProbeResult,
+  type NoteBlock,
+  type NotePage,
+  type RssArticle,
+  type RssFeed,
   type StorageStatus,
   type WorkspaceSnapshot,
 } from "@shared/types/workspace";
@@ -48,10 +53,16 @@ export function migrateWorkspaceSnapshot(
 ): { snapshot: WorkspaceSnapshot; migrated: boolean; fromVersion: number } {
   const fromVersion = raw.schemaVersion ?? 1;
   const now = Date.now();
+  const rawPalette = raw.settings?.palette;
+  const safePalette = isValidColorPalette(rawPalette)
+    ? rawPalette
+    : (DEFAULT_SETTINGS.palette ?? "porcelain");
+  const paletteNormalized = rawPalette !== undefined && rawPalette !== safePalette;
+
   const mergedSettings = {
     ...DEFAULT_SETTINGS,
     ...(raw.settings ?? {}),
-    palette: raw.settings?.palette ?? DEFAULT_SETTINGS.palette,
+    palette: safePalette,
     locale: raw.settings?.locale ?? DEFAULT_SETTINGS.locale,
     ai: { ...DEFAULT_SETTINGS.ai, ...(raw.settings?.ai ?? {}) },
     calendarSync: {
@@ -61,6 +72,7 @@ export function migrateWorkspaceSnapshot(
     sync: {
       ...DEFAULT_SYNC_SETTINGS,
       ...(raw.settings?.sync ?? {}),
+      conflictPolicy: "lww" as const,
     },
   };
 
@@ -96,7 +108,7 @@ export function migrateWorkspaceSnapshot(
         prompts,
         settings: mergedSettings,
       },
-      migrated: isLegacyDefaultFeeds || needsVaultHydrate,
+      migrated: isLegacyDefaultFeeds || needsVaultHydrate || paletteNormalized,
       fromVersion,
     };
   }
@@ -361,7 +373,7 @@ export async function runWebdavSync(params: {
   endpoint: string;
   username: string;
   password: string;
-  keepCopy: boolean;
+  keepCopy?: boolean;
 }): Promise<SyncRunResponse> {
   if (!isTauriRuntime()) {
     return { ok: true, message: "配置已保存（请在桌面端执行实时 WebDAV 同步）" };
@@ -376,7 +388,7 @@ export async function runWebdavSync(params: {
       endpoint: params.endpoint,
       username: params.username,
       password: params.password,
-      keepCopy: params.keepCopy,
+      keepCopy: params.keepCopy ?? false,
     });
     return {
       ok: true,
@@ -396,7 +408,7 @@ export async function runWebdavSync(params: {
 export async function runFolderSync(params: {
   snapshot: WorkspaceSnapshot;
   folderPath: string;
-  keepCopy: boolean;
+  keepCopy?: boolean;
 }): Promise<SyncRunResponse> {
   if (!isTauriRuntime()) {
     return { ok: true, message: "路径已保存（请在桌面端执行文件夹同步）" };
@@ -409,7 +421,7 @@ export async function runFolderSync(params: {
     }>("run_folder_sync", {
       snapshot: params.snapshot,
       folderPath: params.folderPath,
-      keepCopy: params.keepCopy,
+      keepCopy: params.keepCopy ?? false,
     });
     return {
       ok: true,
@@ -426,7 +438,90 @@ export async function runFolderSync(params: {
   }
 }
 
-function mergeSnapshotsInJs(
+function mergeNoteBlocks(
+  localBlocks: NoteBlock[],
+  remoteBlocks: NoteBlock[]
+): NoteBlock[] {
+  const remoteMap = new Map<string, NoteBlock>();
+  for (const rb of remoteBlocks) {
+    remoteMap.set(rb.id, rb);
+  }
+  const merged: NoteBlock[] = [];
+  for (const lb of localBlocks) {
+    const rb = remoteMap.get(lb.id);
+    if (rb) {
+      remoteMap.delete(lb.id);
+      merged.push((rb.updatedAt ?? 0) > (lb.updatedAt ?? 0) ? rb : lb);
+    } else {
+      merged.push(lb);
+    }
+  }
+  for (const rb of remoteBlocks) {
+    if (remoteMap.has(rb.id)) {
+      merged.push(rb);
+    }
+  }
+  return merged;
+}
+
+function mergeRssFeeds(localFeeds: RssFeed[], remoteFeeds: RssFeed[]): RssFeed[] {
+  const map = new Map<string, RssFeed>();
+  const order: string[] = [];
+
+  for (const lf of localFeeds) {
+    order.push(lf.id);
+    map.set(lf.id, lf);
+  }
+
+  for (const rf of remoteFeeds) {
+    const lf = map.get(rf.id);
+    if (!lf) {
+      order.push(rf.id);
+      map.set(rf.id, rf);
+      continue;
+    }
+
+    const artMap = new Map<string, RssArticle>();
+    const artOrder: string[] = [];
+    for (const la of lf.items) {
+      artOrder.push(la.id);
+      artMap.set(la.id, la);
+    }
+    for (const ra of rf.items) {
+      const la = artMap.get(ra.id);
+      if (la) {
+        artMap.set(ra.id, {
+          ...la,
+          ...ra,
+          title: ra.title || la.title,
+          summary: ra.summary || la.summary,
+          read: Boolean(la.read || ra.read),
+          savedNoteId: la.savedNoteId ?? ra.savedNoteId,
+        });
+      } else {
+        artOrder.push(ra.id);
+        artMap.set(ra.id, ra);
+      }
+    }
+
+    const base = rf.items.length > lf.items.length ? rf : lf;
+    map.set(rf.id, {
+      ...base,
+      items: artOrder.map((id) => artMap.get(id)!).filter(Boolean),
+    });
+  }
+
+  return order.map((id) => map.get(id)!).filter(Boolean);
+}
+
+/**
+ * 全自动时间优先 (Last-Write-Wins) + 无损集合并集合并算法：
+ * - 实体级按毫秒时间戳 updatedAt 自动取最新修改
+ * - 习惯打卡日期 completedDates、任务标签 tags 自动做去重并集
+ * - RSS 文章已读状态做逻辑或保留
+ * - 笔记按 block.id 逐块比对 updatedAt 自动合并，新增块双向保留
+ */
+export function mergeWorkspaceSnapshots(
   local: WorkspaceSnapshot,
   remote: WorkspaceSnapshot
 ): WorkspaceSnapshot {
@@ -460,6 +555,29 @@ function mergeSnapshotsInJs(
     return order.map((id) => map.get(id)!).filter(Boolean);
   };
 
+  const mergeNotes = (a: NotePage[], b: NotePage[]): NotePage[] => {
+    const map = new Map<string, NotePage>();
+    const order: string[] = [];
+    for (const ln of a) {
+      order.push(ln.id);
+      map.set(ln.id, ln);
+    }
+    for (const rn of b) {
+      const ln = map.get(rn.id);
+      if (ln) {
+        const winner = (rn.lastOpenedAt ?? 0) > (ln.lastOpenedAt ?? 0) ? rn : ln;
+        map.set(rn.id, {
+          ...winner,
+          blocks: mergeNoteBlocks(ln.blocks, rn.blocks),
+        });
+      } else {
+        order.push(rn.id);
+        map.set(rn.id, rn);
+      }
+    }
+    return order.map((id) => map.get(id)!).filter(Boolean);
+  };
+
   return {
     ...local,
     schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -478,22 +596,11 @@ function mergeSnapshotsInJs(
         ).sort(),
       };
     }),
-    notes: mergeLww(
-      local.notes.map((n) => ({ ...n, updatedAt: n.lastOpenedAt ?? 0 })),
-      remote.notes.map((n) => ({ ...n, updatedAt: n.lastOpenedAt ?? 0 }))
-    ).map((n) => {
-      const orig =
-        local.notes.find((x) => x.id === n.id) ??
-        remote.notes.find((x) => x.id === n.id)!;
-      return { ...orig, ...n, updatedAt: orig.updatedAt };
-    }),
+    notes: mergeNotes(local.notes, remote.notes),
     folders: mergeLww(local.folders ?? [], remote.folders ?? []),
     bookmarks: mergeLww(local.bookmarks ?? [], remote.bookmarks ?? []),
     prompts: mergeLww(local.prompts ?? [], remote.prompts ?? []),
-    rssFeeds:
-      (remote.rssFeeds?.length ?? 0) > (local.rssFeeds?.length ?? 0)
-        ? remote.rssFeeds
-        : local.rssFeeds,
+    rssFeeds: mergeRssFeeds(local.rssFeeds ?? [], remote.rssFeeds ?? []),
   };
 }
 
@@ -522,7 +629,7 @@ export async function runCloudSync(params: {
           snapshot?: WorkspaceSnapshot | null;
         };
         if (pulled.snapshot && Array.isArray(pulled.snapshot.tasks)) {
-          toPush = mergeSnapshotsInJs(params.snapshot, pulled.snapshot);
+          toPush = mergeWorkspaceSnapshots(params.snapshot, pulled.snapshot);
           pulledRemote = true;
         }
       }
@@ -780,7 +887,7 @@ export async function probeMcpTools(params: {
       serverName: params.serverName,
       transport: "preview",
       tools: [],
-      message: "请在桌面端执行真实 MCP 握手与 tools/list 探活",
+      message: "请在桌面端测试 MCP 连接并查看可用工具",
     };
   }
   try {

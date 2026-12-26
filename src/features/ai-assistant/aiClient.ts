@@ -97,55 +97,55 @@ function runOfflinePlanToday(workspace: WorkspaceSnapshot): AiResponse {
   const unscheduled = pendingTasks.filter((t) => !t.scheduledTime);
   const pendingHabits = workspace.habits.filter((h) => !h.completedDates.includes(today));
 
-  const lines: string[] = [`📅 今日时间块规划（${today} · 离线本地分析）`, ""];
+  const lines: string[] = [`📅 今日时间建议（${today} · 本地整理）`, ""];
 
   if (todayEvents.length > 0) {
-    lines.push("【已固定日程】");
+    lines.push("【已安排的日程】");
     for (const ev of todayEvents) {
       lines.push(`• ${ev.startTime} - ${ev.endTime}  ${ev.title}`);
     }
     lines.push("");
   }
 
-  lines.push("【推荐空闲时间块与聚焦任务】");
+  lines.push("【推荐专注时段】");
   const focusList = unscheduled.length > 0 ? unscheduled : pendingTasks;
   if (focusList.length === 0) {
-    lines.push("• 当前没有未完成待办，建议预留 1 小时进行知识沉淀或提前梳理明日计划。");
+    lines.push("• 今天暂时没有未完成的待办，不妨留出一段空白，沉淀笔记或轻松看看明天的计划。");
   } else {
     focusList.slice(0, Math.max(2, freeSlots.length)).forEach((task, idx) => {
       const slot = freeSlots[idx];
-      const slotLabel = slot ? slot.label : "灵活缓冲时段";
-      const pTag = task.priority === "high" ? "高优" : task.priority === "medium" ? "中优" : "低优";
+      const slotLabel = slot ? slot.label : "灵活空闲时段";
+      const pTag = task.priority === "high" ? "重要" : task.priority === "medium" ? "普通" : "轻松";
       lines.push(`• ${slotLabel}：推进「${task.title}」（${pTag}）`);
     });
   }
 
   if (pendingHabits.length > 0) {
     lines.push("");
-    lines.push(`【习惯提醒】今日尚有 ${pendingHabits.length} 项待打卡：${pendingHabits.map((h) => h.name).join("、")}`);
+    lines.push(`【习惯轻提醒】今天还有 ${pendingHabits.length} 项待打卡：${pendingHabits.map((h) => h.name).join("、")}`);
   }
 
   const suggestedTasks: AiSuggestedTask[] = [
     ...(focusList[0]
       ? [
           {
-            title: `专注冲刺：完成「${focusList[0].title}」首个里程碑`,
+            title: `专注推进：「${focusList[0].title}」的第一小步`,
             priority: "high" as Priority,
             scheduledTime: freeSlots[0]?.startTime ?? "16:30",
-            tags: ["AI规划", "专注块"],
+            tags: ["AI建议", "专注"],
           },
         ]
       : []),
     {
-      title: "清理今日收件箱与未闭环消息（15 分钟）",
+      title: "花 15 分钟整理零碎消息与收尾事项",
       priority: "low",
       scheduledTime: freeSlots[1]?.startTime ?? "18:00",
-      tags: ["AI规划", "收尾"],
+      tags: ["AI建议", "收尾"],
     },
     ...(pendingHabits[0]
       ? [
           {
-            title: `完成今日习惯打卡：${pendingHabits[0].name}`,
+            title: `打卡今日习惯：${pendingHabits[0].name}`,
             priority: "medium" as Priority,
             scheduledTime: "20:30",
             tags: ["习惯"],
@@ -175,39 +175,39 @@ function runOfflineDailyReview(workspace: WorkspaceSnapshot): AiResponse {
   const taskRate = totalTasks === 0 ? 0 : Math.round((doneTasks.length / totalTasks) * 100);
 
   const lines: string[] = [
-    `📊 今日进度复盘（${today} · 离线本地分析）`,
+    `📊 今日小结（${today} · 本地整理）`,
     "",
-    "【核心数据一览】",
-    `• 任务完成度：${doneTasks.length} / ${totalTasks}（${taskRate}%）`,
-    `• 今日已排日程：${todayEvents.length} 场`,
-    `• 习惯打卡：${doneHabits.length} / ${workspace.habits.length}（当前最高连胜 ${topStreak} 天）`,
-    `• 笔记沉淀：共 ${workspace.notes.length} 篇工作区笔记`,
+    "【今日一览】",
+    `• 任务完成：${doneTasks.length} / ${totalTasks}（${taskRate}%）`,
+    `• 今日日程：${todayEvents.length} 场`,
+    `• 习惯打卡：${doneHabits.length} / ${workspace.habits.length}（当前连续 ${topStreak} 天）`,
+    `• 笔记记录：共 ${workspace.notes.length} 篇`,
     "",
-    "【亮点与风险】",
+    "【亮点与提醒】",
     doneTasks.length > 0
-      ? `• 已闭环成果：${doneTasks.map((t) => `「${t.title}」`).join("、")}`
-      : "• 今日尚未勾选完成任务，建议将大任务切分为 30 分钟可执行子项。",
+      ? `• 今天已完成：${doneTasks.map((t) => `「${t.title}」`).join("、")}`
+      : "• 今天还没有勾选完成项，不妨挑一件最重要的事，拆成 25 分钟就能动手的小步。",
     pendingHigh.length > 0
-      ? `• 仍需关注 ${pendingHigh.length} 项高优先级任务：${pendingHigh.map((t) => `「${t.title}」`).join("、")}`
-      : "• 所有高优先级任务均已清零，节奏非常健康！",
+      ? `• 还有 ${pendingHigh.length} 件重要事项待推进：${pendingHigh.map((t) => `「${t.title}」`).join("、")}`
+      : "• 重要事项都已经顺利完成，今天的节奏很从容。",
   ];
 
   const suggestedTasks: AiSuggestedTask[] = [
     ...(pendingHigh[0]
       ? [
           {
-            title: `明日优先推进：${pendingHigh[0].title}`,
+            title: `明天先推进：${pendingHigh[0].title}`,
             priority: "high" as Priority,
             scheduledTime: "09:30",
-            tags: ["复盘结转"],
+            tags: ["小结"],
           },
         ]
       : []),
     {
-      title: "在笔记中记录今日 3 条关键收获与改进项",
+      title: "在笔记里随手记下今天的 3 点收获",
       priority: "medium",
       scheduledTime: "21:00",
-      tags: ["复盘"],
+      tags: ["小结"],
     },
   ];
 
@@ -227,55 +227,57 @@ function runOfflineDecomposeGoal(workspace: WorkspaceSnapshot, customGoal?: stri
   const isPresetPrompt =
     !customGoal ||
     customGoal === "拆任务" ||
+    customGoal === "拆步骤" ||
     customGoal === "Split Goal" ||
+    customGoal === "Break Down" ||
     customGoal.includes("挑出我当前最核心的高优先级目标") ||
     customGoal.includes("拆解为可执行的子任务清单");
 
   const cleanCustom = isPresetPrompt
     ? ""
     : customGoal
-        .replace(/^(请帮我|帮我|请)?(拆解|分解)(当前)?(目标|任务)[:：]?\s*/i, "")
+        .replace(/^(请帮我|帮我|请)?(拆解|分解|拆分)(当前)?(目标|任务|步骤)[:：]?\s*/i, "")
         .trim();
 
   const targetTitle =
     cleanCustom && cleanCustom.length > 2
       ? cleanCustom
-      : primaryTask?.title ?? "提升本周核心项目交付效率";
+      : primaryTask?.title ?? "把本周最重要的事稳步推进完";
 
   const suggestedTasks: AiSuggestedTask[] = [
     {
-      title: `明确「${targetTitle}」的验收标准与核心边界`,
+      title: `先想清楚「${targetTitle}」做到什么程度就算完成`,
       priority: "high",
       scheduledTime: "09:30",
-      tags: ["目标拆解", "规划"],
+      tags: ["步骤拆解", "梳理"],
     },
     {
-      title: `梳理「${targetTitle}」所需资料、依赖项与风险清单`,
+      title: `整理「${targetTitle}」需要用到的参考资料与前提`,
       priority: "medium",
       scheduledTime: "11:00",
-      tags: ["目标拆解", "调研"],
+      tags: ["步骤拆解", "准备"],
     },
     {
-      title: `完成「${targetTitle}」核心原型/初稿实现（90 分钟深度块）`,
+      title: `留出一段专注时间，完成「${targetTitle}」的主体部分`,
       priority: "high",
       scheduledTime: "14:00",
-      tags: ["目标拆解", "执行"],
+      tags: ["步骤拆解", "推进"],
     },
     {
-      title: `自测验收并整理「${targetTitle}」复盘笔记`,
+      title: `回头检查一遍，并在笔记里记下「${targetTitle}」的小结`,
       priority: "medium",
       scheduledTime: "17:00",
-      tags: ["目标拆解", "验收"],
+      tags: ["步骤拆解", "小结"],
     },
   ];
 
   const content = [
-    `🎯 目标任务拆解：「${targetTitle}」`,
+    `🎯 拆分思路：「${targetTitle}」`,
     "",
-    "已按照“定义目标 → 准备依赖 → 深度执行 → 验收复盘”四步法为你拆解为可直接落地的子任务：",
+    "按“理清边界 → 准备材料 → 专注推进 → 简单复盘”四步，把这件事拆成更容易动手的几小步：",
     ...suggestedTasks.map((t, i) => `${i + 1}. ${t.title}（建议 ${t.scheduledTime}）`),
     "",
-    "你可以点击下方卡片按钮，将建议子任务一键写入待办列表。",
+    "点击下方按钮，就可以把需要的步骤一键加入待办。",
   ].join("\n");
 
   return {
@@ -287,13 +289,13 @@ function runOfflineDecomposeGoal(workspace: WorkspaceSnapshot, customGoal?: stri
 
 function runOfflineGeneral(prompt: string, workspace: WorkspaceSnapshot): AiResponse {
   const lower = prompt.toLowerCase();
-  if (lower.includes("复盘") || lower.includes("总结") || lower.includes("进度")) {
+  if (lower.includes("复盘") || lower.includes("总结") || lower.includes("小结") || lower.includes("进度") || lower.includes("recap")) {
     return runOfflineDailyReview(workspace);
   }
-  if (lower.includes("规划") || lower.includes("时间块") || lower.includes("排期") || lower.includes("日程")) {
+  if (lower.includes("规划") || lower.includes("时间块") || lower.includes("排期") || lower.includes("日程") || lower.includes("排今天")) {
     return runOfflinePlanToday(workspace);
   }
-  if (lower.includes("拆解") || lower.includes("分解") || lower.includes("目标") || lower.includes("计划")) {
+  if (lower.includes("拆解") || lower.includes("分解") || lower.includes("拆分") || lower.includes("拆步骤") || lower.includes("目标") || lower.includes("计划") || lower.includes("break down")) {
     return runOfflineDecomposeGoal(workspace, prompt);
   }
 
@@ -303,11 +305,11 @@ function runOfflineGeneral(prompt: string, workspace: WorkspaceSnapshot): AiResp
 
   return {
     content: [
-      `已收到你的指令：「${prompt}」`,
+      `好呀，已经记下你的想法：「${prompt}」`,
       "",
-      `如需接入外部大模型，可在「设置 → AI 与工具」中配置。`,
-      `目前工作区有 ${pending} 项未完成待办、${todayEvents} 个今日日程与 ${workspace.notes.length} 篇笔记。`,
-      "为你生成了可立即落地的下一步行动建议：",
+      `如果想连接外部大模型，可以随时在「设置 → AI 与工具」里配置。`,
+      `目前手头有 ${pending} 件未完成待办、${todayEvents} 场今日日程和 ${workspace.notes.length} 篇笔记。`,
+      "先为你整理了两个可以马上开始的下一步：",
     ].join("\n"),
     mode: "offline",
     suggestedTasks: [
@@ -317,10 +319,10 @@ function runOfflineGeneral(prompt: string, workspace: WorkspaceSnapshot): AiResp
         tags: ["AI建议"],
       },
       {
-        title: `为「${prompt.slice(0, 18)}」安排 45 分钟专注时间块`,
+        title: `给「${prompt.slice(0, 18)}」留出 45 分钟专注时间`,
         priority: "low",
         scheduledTime: "16:30",
-        tags: ["时间块"],
+        tags: ["专注"],
       },
     ],
   };
@@ -387,20 +389,20 @@ export async function requestAiAssistant(params: {
   const enabledExtensions = (workspace.settings?.mcpServers ?? []).filter((m) => m.enabled);
   const extensionCatalog =
     enabledExtensions.length > 0
-      ? `用户已授权启用的标准扩展（渐进式披露摘要）：\n${enabledExtensions
+      ? `用户已启用的外部工具（摘要）：\n${enabledExtensions
           .map(
             (e) =>
-              `- [${e.kind === "cli_skill" ? "CLI" : "MCP"}] ${e.name} (${e.permission === "ask_write" ? "写入需确认" : "只读"})${e.description ? `：${e.description}` : ""}`
+              `- [${e.kind === "cli_skill" ? "CLI" : "MCP"}] ${e.name} (${e.permission === "ask_write" ? "写入前确认" : "仅只读"})${e.description ? `：${e.description}` : ""}`
           )
           .join("\n")}`
       : "";
 
   const systemPrompt = [
-    "你是 All Set 桌面效率工作台的内置 AI 助手，请始终使用简洁清晰的中文回答。",
-    "以下是用户当前的实时工作区上下文，请基于真实数据进行分析与建议：",
+    "你是 All Set 的内置 AI 伙伴，温和、简洁、有条理，请始终使用自然清晰的中文回复，帮助用户从容安排每一天。",
+    "以下是用户当前的日程、待办、习惯与笔记近况，请结合这些真实信息给出贴合当下节奏的建议：",
     contextText,
     extensionCatalog,
-    "当你的回复包含可落地的行动项或拆解子任务时，请在回复末尾使用 `- [TASK] 具体任务标题` 格式列出 2-4 条，方便用户一键添加到待办列表。",
+    "当回复中包含适合落地的下一步行动或拆分出的小任务时，请在末尾使用 `- [TASK] 具体事项` 列出 2-4 条，方便用户一键加入待办。",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -449,7 +451,7 @@ export async function requestAiAssistant(params: {
     const reason = err instanceof Error ? err.message : "网络或接口异常";
     return {
       ...fallback,
-      errorNote: `模型连接失败（${reason}），已使用本地建议回复。`,
+      errorNote: `暂时连不上模型（${reason}），先为你用本地思路整理了建议。`,
     };
   }
 }

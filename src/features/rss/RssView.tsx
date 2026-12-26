@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import {
   BookmarkPlus,
   Check,
+  CheckCheck,
   Download,
   ExternalLink,
   FileText,
@@ -9,8 +10,10 @@ import {
   Plus,
   RefreshCw,
   Rss,
+  Search,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { DEFAULT_RSS_FEEDS } from "@shared/api/seed";
 import { MoreMenu } from "@shared/components/MoreMenu";
@@ -29,6 +32,7 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
 
   const [selectedFeedId, setSelectedFeedId] = useState<string>("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [showAddFeed, setShowAddFeed] = useState(false);
   const [feedUrl, setFeedUrl] = useState("");
   const [feedTitle, setFeedTitle] = useState("");
@@ -142,16 +146,25 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
   };
 
   const articles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     const list: { feedId: string; feedTitle: string; article: RssArticle }[] = [];
     for (const f of feeds) {
       if (selectedFeedId !== "all" && f.id !== selectedFeedId) continue;
       for (const art of f.items) {
         if (unreadOnly && art.read) continue;
+        if (
+          q &&
+          !art.title.toLowerCase().includes(q) &&
+          !art.summary.toLowerCase().includes(q) &&
+          !f.title.toLowerCase().includes(q)
+        ) {
+          continue;
+        }
         list.push({ feedId: f.id, feedTitle: f.title, article: art });
       }
     }
     return list;
-  }, [feeds, selectedFeedId, unreadOnly]);
+  }, [feeds, selectedFeedId, unreadOnly, searchQuery]);
 
   const totalUnread = useMemo(
     () =>
@@ -161,6 +174,30 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
       ),
     [feeds]
   );
+
+  const scopeUnread = useMemo(
+    () =>
+      feeds
+        .filter((f) => selectedFeedId === "all" || f.id === selectedFeedId)
+        .reduce((sum, f) => sum + f.items.filter((a) => !a.read).length, 0),
+    [feeds, selectedFeedId]
+  );
+
+  const handleMarkAllRead = () => {
+    if (scopeUnread === 0) return;
+    const nextFeeds = feeds.map((f) => {
+      if (selectedFeedId !== "all" && f.id !== selectedFeedId) return f;
+      return {
+        ...f,
+        items: f.items.map((art) => (art.read ? art : { ...art, read: true })),
+      };
+    });
+    store.replaceWorkspace({
+      ...workspace,
+      rssFeeds: nextFeeds,
+    });
+    flash(isZh ? "已全部标为已读" : "Marked all as read");
+  };
 
   const handleAddFeed = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -421,7 +458,7 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {notice && (
               <span
                 className="rounded-lg px-2.5 py-1 text-xs font-medium"
@@ -433,6 +470,29 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
                 {notice}
               </span>
             )}
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5"
+                style={{ color: "var(--as-ink-muted)" }}
+              />
+              <input
+                data-testid="rss-search-input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={isZh ? "搜索标题或摘要..." : "Search articles..."}
+                className="as-input w-44 rounded-xl py-1.5 pr-7 pl-8 text-xs sm:w-52"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute top-1.5 right-1.5 rounded p-0.5 hover:bg-[var(--as-surface-subtle)]"
+                  style={{ color: "var(--as-ink-muted)" }}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
             <input
               ref={opmlInputRef}
               type="file"
@@ -440,6 +500,16 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
               onChange={handleImportOpml}
               className="hidden"
             />
+            <button
+              type="button"
+              data-testid="rss-mark-all-read-btn"
+              disabled={scopeUnread === 0}
+              onClick={handleMarkAllRead}
+              className="as-btn-ghost inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium disabled:opacity-45"
+            >
+              <CheckCheck className="h-3.5 w-3.5" />
+              <span>{isZh ? "全部标为已读" : "Mark All Read"}</span>
+            </button>
             <button
               type="button"
               disabled={refreshingAll}

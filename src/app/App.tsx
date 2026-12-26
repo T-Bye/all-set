@@ -68,7 +68,7 @@ export default function App() {
     const mins = Math.max(1, syncCfg.autoSyncMinutes || 5);
     const interval = window.setInterval(async () => {
       const secrets = await getLocalSecrets();
-      const keepCopy = syncCfg.conflictPolicy === "keep_copy";
+      const keepCopy = false;
       let res;
       if (syncCfg.channel === "webdav" && syncCfg.endpoint) {
         res = await runWebdavSync({
@@ -114,17 +114,11 @@ export default function App() {
   useEffect(() => {
     const openCount = store.workspace.tasks.filter((x) => !x.completed).length;
     const tabLabel = t(TAB_TITLE_KEYS[activeTab]);
-    const isZh = store.locale === "zh-CN";
-    if (activeTab === "today") {
-      document.title = isZh
-        ? `${tabLabel} (${openCount} 待办) · All Set — 日程、任务与笔记工作台`
-        : `${tabLabel} (${openCount} open) · All Set — Local-First Workspace`;
-    } else {
-      document.title = isZh
-        ? `${tabLabel} · All Set — 本地优先效率工作台`
-        : `${tabLabel} · All Set — Local-First Workspace`;
-    }
-  }, [activeTab, store.workspace.tasks, store.locale, t]);
+    document.title =
+      activeTab === "today" && openCount > 0
+        ? `${tabLabel} (${openCount}) · All Set`
+        : `${tabLabel} · All Set`;
+  }, [activeTab, store.workspace.tasks, t]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -173,10 +167,10 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Feather-light floating top bar */}
         <header
-          className="flex h-[52px] shrink-0 items-center justify-between gap-4 border-b px-7"
+          className="flex h-[52px] shrink-0 items-center justify-between gap-4 border-b px-7 backdrop-blur-md"
           style={{
             backgroundColor:
-              "color-mix(in oklab, var(--as-bg) 86%, var(--as-surface))",
+              "color-mix(in oklab, var(--as-bg) 84%, var(--as-surface))",
             borderColor: "var(--as-hairline)",
           }}
         >
