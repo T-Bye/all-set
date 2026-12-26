@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight,
   CalendarPlus,
@@ -10,7 +10,13 @@ import {
   Plus,
 } from "lucide-react";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
-import type { EventColor, NavTab, Priority, TaskItem } from "@shared/types/workspace";
+import type {
+  CalendarEvent,
+  EventColor,
+  NavTab,
+  Priority,
+  TaskItem,
+} from "@shared/types/workspace";
 import { computeStreak, getTodayISO } from "@shared/utils/date";
 
 interface TodayViewProps {
@@ -19,17 +25,23 @@ interface TodayViewProps {
   onOpenNote: (noteId: string) => void;
 }
 
-const START_HOUR = 8;
-const END_HOUR = 21;
-const HOUR_HEIGHT = 44;
-const HOURS = Array.from(
-  { length: END_HOUR - START_HOUR + 1 },
-  (_, i) => START_HOUR + i
-);
-
 function parseMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);
   return (Number.isFinite(h) ? h : 9) * 60 + (Number.isFinite(m) ? m : 0);
+}
+
+function formatHHMM(mins: number): string {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+function formatDuration(mins: number, isZh: boolean): string {
+  if (mins < 60) return isZh ? `${mins} 分钟` : `${mins}m`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (m === 0) return isZh ? `${h} 小时` : `${h}h`;
+  return isZh ? `${h} 小时 ${m} 分` : `${h}h ${m}m`;
 }
 
 function stripInlineMarkdown(raw: string): string {
@@ -60,6 +72,11 @@ const EVENT_TONE: Record<EventColor, { bar: string; tint: string }> = {
   },
 };
 
+type TimelineSegment =
+  | { kind: "gap"; id: string; startMin: number; endMin: number }
+  | { kind: "now"; id: string; minute: number }
+  | { kind: "event"; id: string; event: CalendarEvent; isLive: boolean; isPast: boolean };
+
 export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
   const { workspace, locale, t } = store;
   const isZh = locale === "zh-CN";
@@ -83,9 +100,89 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
     return () => window.clearInterval(timer);
   }, []);
 
-  const todayEvents = workspace.events
-    .filter((ev) => ev.date === today)
-    .sort((a, b) => a.startTime.localeCompare(b.startTime));
+  const todayEvents = useMemo(
+    () =>
+      workspace.events
+        .filter((ev) => ev.date === today)
+        .sort((a, b) => a.startTime.localeCompare(b.startTime)),
+    [workspace.events, today]
+  );
+
+  // Build smart zero-scroll timeline segments with collapsed free gaps & live "now" marker
+  const timelineSegments = useMemo<TimelineSegment[]>(() => {
+    const segs: TimelineSegment[] = [];
+    if (todayEvents.length === 0) return segs;
+
+    const DAY_START = 8 * 60;
+    let cursor = DAY_START;
+    let nowInserted = false;
+
+    for (const ev of todayEvents) {
+      const startMin = parseMinutes(ev.startTime);
+      const endMin = Math.max(startMin + 30, parseMinutes(ev.endTime));
+
+      // Collapse free gap >= 60 min before this event
+      if (startMin - cursor >= 60) {
+        if (!nowInserted && nowMinutes >= cursor && nowMinutes < startMin) {
+          if (nowMinutes - cursor >= 60) {
+            segs.push({
+              kind: "gap",
+              id: `gap-pre-${cursor}`,
+              startMin: cursor,
+              endMin: nowMinutes,
+            });
+          }
+          segs.push({ kind: "now", id: "now-marker", minute: nowMinutes });
+          nowInserted = true;
+          if (startMin - nowMinutes >= 45) {
+            segs.push({
+              kind: "gap",
+              id: `gap-post-${nowMinutes}`,
+              startMin: nowMinutes,
+              endMin: startMin,
+            });
+          }
+        } else {
+          segs.push({
+            kind: "gap",
+            id: `gap-${cursor}-${startMin}`,
+            startMin: cursor,
+            endMin: startMin,
+          });
+        }
+      } else if (!nowInserted && nowMinutes < startMin) {
+        segs.push({ kind: "now", id: "now-marker", minute: nowMinutes });
+        nowInserted = true;
+      }
+
+      const isLive = nowMinutes >= startMin && nowMinutes < endMin;
+      if (isLive) nowInserted = true;
+
+      segs.push({
+        kind: "event",
+        id: ev.id,
+        event: ev,
+        isLive,
+        isPast: nowMinutes >= endMin,
+      });
+
+      cursor = Math.max(cursor, endMin);
+    }
+
+    if (!nowInserted && nowMinutes <= 23 * 60) {
+      if (nowMinutes - cursor >= 60) {
+        segs.push({
+          kind: "gap",
+          id: `gap-tail-${cursor}`,
+          startMin: cursor,
+          endMin: nowMinutes,
+        });
+      }
+      segs.push({ kind: "now", id: "now-marker", minute: nowMinutes });
+    }
+
+    return segs;
+  }, [todayEvents, nowMinutes]);
 
   const priorityOrder: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
   const sortedTasks = [...workspace.tasks].sort((a, b) => {
@@ -150,17 +247,13 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
     return "var(--as-border-strong)";
   };
 
-  const nowTopPx = ((nowMinutes - START_HOUR * 60) / 60) * HOUR_HEIGHT;
-  const showNowLine =
-    nowMinutes >= START_HOUR * 60 && nowMinutes <= (END_HOUR + 1) * 60;
-
   const ringRadius = 7;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference * (1 - taskRatio);
 
   return (
     <div className="mx-auto max-w-[1360px] space-y-6">
-      {/* Editorial Date Hero — replaces noisy KPI dashboard cards */}
+      {/* Editorial Date Hero */}
       <div className="flex flex-wrap items-end justify-between gap-4 px-0.5">
         <div className="flex items-center gap-2.5">
           <h1 className="text-[26px] font-semibold tracking-[-0.03em]">
@@ -442,12 +535,23 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
           </div>
         </section>
 
-        {/* Center (4 cols): Proportional Visual Day Timeline */}
-        <section className="as-sheet flex flex-col rounded-2xl p-5 md:col-span-6 lg:col-span-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-[13.5px] font-semibold tracking-[-0.01em]">
-              {t("todayTimeline")}
-            </h3>
+        {/* Center (4 cols): Smart Zero-Scroll Adaptive Day Timeline */}
+        <section
+          data-testid="today-smart-timeline"
+          className="as-sheet flex flex-col rounded-2xl p-5 md:col-span-6 lg:col-span-4"
+        >
+          <div className="mb-4 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <h3 className="text-[13.5px] font-semibold tracking-[-0.01em]">
+                {t("todayTimeline")}
+              </h3>
+              <span
+                className="tabular-nums text-[11px]"
+                style={{ color: "var(--as-ink-muted)" }}
+              >
+                {formatHHMM(nowMinutes)}
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => onNavigate("calendar")}
@@ -459,85 +563,190 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
             </button>
           </div>
 
-          <div className="relative max-h-[540px] flex-1 overflow-y-auto pt-2.5 pr-1 pb-2">
+          {todayEvents.length === 0 ? (
             <div
-              className="relative"
-              style={{ height: `${HOURS.length * HOUR_HEIGHT}px` }}
+              className="flex flex-1 flex-col items-center justify-center rounded-xl py-12 text-center text-xs"
+              style={{ color: "var(--as-ink-muted)" }}
             >
-              {/* Subtle hourly hairlines */}
-              {HOURS.map((h, idx) => (
-                <div
-                  key={h}
-                  onClick={() => onNavigate("calendar")}
-                  className="absolute inset-x-0 flex cursor-pointer items-start"
-                  style={{ top: `${idx * HOUR_HEIGHT}px`, height: `${HOUR_HEIGHT}px` }}
-                >
-                  <span
-                    className="tabular-nums -mt-1.5 w-11 shrink-0 pr-2.5 text-right text-[10.5px] font-medium"
-                    style={{ color: "var(--as-ink-muted)" }}
-                  >
-                    {String(h).padStart(2, "0")}:00
-                  </span>
-                  <div
-                    className="h-full flex-1 border-t transition-colors hover:bg-[var(--as-nav-hover-bg)]"
-                    style={{ borderColor: "var(--as-hairline)" }}
-                  />
-                </div>
-              ))}
+              <p>{t("noEventsToday")}</p>
+              <button
+                type="button"
+                onClick={() => onNavigate("calendar")}
+                className="as-btn-ghost mt-3 rounded-xl px-3.5 py-1.5 text-xs font-medium"
+              >
+                {t("goToCalendar")}
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-1 flex-col gap-2.5">
+              {timelineSegments.map((seg) => {
+                if (seg.kind === "gap") {
+                  const dur = seg.endMin - seg.startMin;
+                  return (
+                    <button
+                      key={seg.id}
+                      type="button"
+                      onClick={() => onNavigate("calendar")}
+                      className="group flex items-center gap-2.5 py-0.5 text-left transition"
+                    >
+                      <span
+                        className="tabular-nums w-11 shrink-0 text-right text-[10.5px]"
+                        style={{ color: "var(--as-ink-muted)" }}
+                      >
+                        {formatHHMM(seg.startMin)}
+                      </span>
+                      <div className="flex flex-1 items-center gap-2">
+                        <div
+                          className="h-px flex-1 border-t border-dashed transition-colors group-hover:border-[var(--as-accent)]"
+                          style={{ borderColor: "var(--as-border-strong)" }}
+                        />
+                        <span
+                          className="shrink-0 rounded-full px-2 py-0.5 text-[10.5px] transition group-hover:text-[var(--as-accent)]"
+                          style={{
+                            color: "var(--as-ink-muted)",
+                            backgroundColor: "var(--as-surface-subtle)",
+                          }}
+                        >
+                          {isZh
+                            ? `空闲 ${formatDuration(dur, true)}`
+                            : `${formatDuration(dur, false)} free`}
+                        </span>
+                        <div
+                          className="h-px flex-1 border-t border-dashed transition-colors group-hover:border-[var(--as-accent)]"
+                          style={{ borderColor: "var(--as-border-strong)" }}
+                        />
+                      </div>
+                    </button>
+                  );
+                }
 
-              {/* Live current-time indicator (line sits behind event text, dot sits cleanly on the rail) */}
-              {showNowLine && (
-                <>
-                  <span
-                    className="pointer-events-none absolute left-9 z-20 h-2 w-2 -translate-x-1 -translate-y-1 rounded-full"
-                    style={{ top: `${nowTopPx}px`, backgroundColor: "var(--as-warm)" }}
-                  />
-                  <div
-                    className="pointer-events-none absolute right-0 left-10 z-[5] h-[1.5px] opacity-75"
-                    style={{ top: `${nowTopPx}px`, backgroundColor: "var(--as-warm)" }}
-                  />
-                </>
-              )}
+                if (seg.kind === "now") {
+                  return (
+                    <div
+                      key={seg.id}
+                      className="flex items-center gap-2.5 py-0.5"
+                    >
+                      <span
+                        className="tabular-nums w-11 shrink-0 text-right text-[10.5px] font-semibold"
+                        style={{ color: "var(--as-warm)" }}
+                      >
+                        {formatHHMM(seg.minute)}
+                      </span>
+                      <div className="flex flex-1 items-center">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: "var(--as-warm)" }}
+                        />
+                        <div
+                          className="h-[1.5px] flex-1"
+                          style={{ backgroundColor: "var(--as-warm)" }}
+                        />
+                      </div>
+                    </div>
+                  );
+                }
 
-              {/* Woday-style translucent glass event blocks with 3px accent bar */}
-              {todayEvents.map((ev) => {
-                const startMin = parseMinutes(ev.startTime);
-                const endMin = Math.max(startMin + 30, parseMinutes(ev.endTime));
-                const topPx = ((startMin - START_HOUR * 60) / 60) * HOUR_HEIGHT;
-                const heightPx = Math.max(
-                  42,
-                  ((endMin - startMin) / 60) * HOUR_HEIGHT - 3
-                );
-                if (topPx < -20 || topPx > HOURS.length * HOUR_HEIGHT) return null;
+                const ev = seg.event;
                 const tone = EVENT_TONE[ev.color] ?? EVENT_TONE.indigo;
+                const durMin = Math.max(
+                  30,
+                  parseMinutes(ev.endTime) - parseMinutes(ev.startTime)
+                );
                 const linkedNote = ev.linkedNoteIds
                   .map((nid) => workspace.notes.find((n) => n.id === nid))
                   .find(Boolean);
 
                 return (
                   <div
-                    key={ev.id}
-                    onClick={() => onNavigate("calendar")}
-                    style={{
-                      top: `${Math.max(0, topPx) + 1}px`,
-                      height: `${heightPx}px`,
-                      backgroundColor: tone.tint,
-                      borderLeft: `3px solid ${tone.bar}`,
-                    }}
-                    className="group absolute right-0.5 left-12 z-10 flex cursor-pointer flex-col justify-between overflow-hidden rounded-[9px] px-2.5 py-1.5 transition hover:brightness-[0.98]"
+                    key={seg.id}
+                    className={`flex items-stretch gap-2.5 ${
+                      seg.isPast ? "opacity-60" : ""
+                    }`}
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[12.5px] font-semibold leading-tight">
-                          {ev.title}
-                        </span>
+                    {/* Left time rail */}
+                    <div className="tabular-nums flex w-11 shrink-0 flex-col justify-between py-1 text-right text-[10.5px]">
+                      <span
+                        className="font-semibold"
+                        style={{
+                          color: seg.isLive ? "var(--as-warm)" : "var(--as-ink-secondary)",
+                        }}
+                      >
+                        {ev.startTime}
+                      </span>
+                      <span style={{ color: "var(--as-ink-muted)" }}>
+                        {ev.endTime}
+                      </span>
+                    </div>
+
+                    {/* Signature Woday 3px-accent-bar glass event card */}
+                    <div
+                      onClick={() => onNavigate("calendar")}
+                      style={{
+                        backgroundColor: tone.tint,
+                        borderLeft: `3px solid ${tone.bar}`,
+                        boxShadow: seg.isLive
+                          ? `0 0 0 1px ${tone.bar}`
+                          : undefined,
+                      }}
+                      className="group min-w-0 flex-1 cursor-pointer rounded-[11px] px-3 py-2.5 transition hover:brightness-[0.98]"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            {seg.isLive && (
+                              <span
+                                className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full"
+                                style={{ backgroundColor: "var(--as-warm)" }}
+                              />
+                            )}
+                            <span className="truncate text-[13px] font-semibold">
+                              {ev.title}
+                            </span>
+                          </div>
+                          <div
+                            className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px]"
+                            style={{ color: "var(--as-ink-secondary)" }}
+                          >
+                            <span className="tabular-nums">
+                              {formatDuration(durMin, isZh)}
+                            </span>
+                            {seg.isLive && (
+                              <span
+                                className="rounded-full px-1.5 py-0.2 font-semibold"
+                                style={{
+                                  backgroundColor: "var(--as-warm-soft)",
+                                  color: "var(--as-warm)",
+                                }}
+                              >
+                                {isZh ? "进行中" : "Now"}
+                              </span>
+                            )}
+                            {linkedNote && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenNote(linkedNote.id);
+                                }}
+                                className="inline-flex items-center gap-1 transition hover:underline"
+                                style={{ color: "var(--as-accent)" }}
+                              >
+                                <FileText className="h-2.5 w-2.5" />
+                                <span className="max-w-32 truncate">
+                                  {linkedNote.title}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
                         {ev.meetingUrl && (
                           <a
                             href={ev.meetingUrl}
                             target="_blank"
                             rel="noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[10.5px] font-medium transition hover:opacity-80"
+                            className="inline-flex shrink-0 items-center gap-0.5 rounded-lg px-2 py-0.5 text-[11px] font-medium transition hover:opacity-80"
                             style={{
                               backgroundColor: "var(--as-surface)",
                               color: tone.bar,
@@ -548,33 +757,12 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
                           </a>
                         )}
                       </div>
-                      <div
-                        className="tabular-nums mt-0.5 text-[11px]"
-                        style={{ color: "var(--as-ink-secondary)" }}
-                      >
-                        {ev.startTime} – {ev.endTime}
-                      </div>
                     </div>
-
-                    {heightPx >= 56 && linkedNote && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onOpenNote(linkedNote.id);
-                        }}
-                        className="inline-flex w-fit items-center gap-1 text-[11px] transition hover:underline"
-                        style={{ color: "var(--as-ink-secondary)" }}
-                      >
-                        <FileText className="h-2.5 w-2.5" />
-                        <span className="max-w-36 truncate">{linkedNote.title}</span>
-                      </button>
-                    )}
                   </div>
                 );
               })}
             </div>
-          </div>
+          )}
         </section>
 
         {/* Right (3 cols): Quiet Habits + Clean Scratchpad */}
