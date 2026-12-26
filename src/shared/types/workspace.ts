@@ -42,6 +42,13 @@ export interface SyncMeta {
   deviceId?: string;
 }
 
+export interface ExternalRef {
+  provider: string;
+  externalId: string;
+  url?: string;
+  label?: string;
+}
+
 export interface SubTask {
   id: string;
   title: string;
@@ -60,6 +67,7 @@ export interface TaskItem extends SyncMeta {
   tags: string[];
   subtasks: SubTask[];
   linkedNoteId?: string;
+  external?: ExternalRef;
 }
 
 export interface CalendarEvent extends SyncMeta {
@@ -72,6 +80,7 @@ export interface CalendarEvent extends SyncMeta {
   meetingUrl?: string;
   linkedTaskIds: string[];
   linkedNoteIds: string[];
+  external?: ExternalRef;
 }
 
 export interface HabitItem extends SyncMeta {
@@ -105,6 +114,7 @@ export interface NotePage extends Omit<SyncMeta, "updatedAt"> {
   isFavorite?: boolean;
   lastOpenedAt?: number;
   sourceUrl?: string;
+  external?: ExternalRef;
 }
 
 export interface RssArticle {
@@ -162,11 +172,64 @@ export interface AiConfig {
   apiKey: string;
 }
 
+export type ExtensionKind = "mcp" | "cli_skill";
+export type ExtensionPermission = "readonly" | "ask_write";
+
 export interface McpServerConfig {
   id: string;
   name: string;
   command: string;
   enabled: boolean;
+  kind?: ExtensionKind;
+  description?: string;
+  permission?: ExtensionPermission;
+  toolsCount?: number;
+  lastSyncedAt?: string;
+}
+
+export interface DiscoveredPlugin {
+  dir: string;
+  name: string;
+  displayName: string;
+  description: string;
+  version: string;
+  permission: ExtensionPermission | string;
+  defaultDisabled: boolean;
+  hasMcp: boolean;
+  mcpServers: string[];
+  hasSkill: boolean;
+  skillSummary?: string;
+  cliCommand?: string;
+  variables: string[];
+  path: string;
+}
+
+export interface ExtensionDiscoveryResult {
+  pluginsDir: string;
+  plugins: DiscoveredPlugin[];
+}
+
+export interface McpToolInfo {
+  name: string;
+  description: string;
+}
+
+export interface McpProbeResult {
+  ok: boolean;
+  serverName: string;
+  transport: string;
+  tools: McpToolInfo[];
+  message: string;
+}
+
+export interface ExtensionSyncOutput {
+  ok: boolean;
+  provider: string;
+  tasks: TaskItem[];
+  events: CalendarEvent[];
+  notes: NotePage[];
+  rawPreview: string;
+  message: string;
 }
 
 export type SyncChannel = "local" | "webdav" | "folder" | "cloud";

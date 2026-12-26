@@ -500,11 +500,29 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
                       )}
                     </div>
 
-                    {(task.scheduledTime || task.subtasks.length > 0 || linkedNote) && (
+                    {(task.scheduledTime || task.subtasks.length > 0 || linkedNote || task.external) && (
                       <div
                         className="mt-1 flex flex-wrap items-center gap-2.5 text-[11.5px]"
                         style={{ color: "var(--as-ink-muted)" }}
                       >
+                        {task.external && (
+                          <a
+                            href={task.external.url || "#"}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => {
+                              if (!task.external?.url) e.preventDefault();
+                            }}
+                            className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.2 text-[10.5px] font-semibold transition hover:text-[var(--as-accent)]"
+                            style={{
+                              backgroundColor: "var(--as-surface-subtle)",
+                              color: "var(--as-ink-secondary)",
+                            }}
+                          >
+                            <span>{task.external.label ?? task.external.externalId}</span>
+                            {task.external.url && <span>↗</span>}
+                          </a>
+                        )}
                         {task.scheduledTime && (
                           <span className="tabular-nums inline-flex items-center gap-1">
                             <Clock className="h-3 w-3" strokeWidth={1.6} />

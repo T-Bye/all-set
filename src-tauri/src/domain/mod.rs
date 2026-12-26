@@ -4,6 +4,17 @@ pub const CURRENT_SCHEMA_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ExternalRef {
+    pub provider: String,
+    pub external_id: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SubTask {
     pub id: String,
     pub title: String,
@@ -25,6 +36,8 @@ pub struct TaskItem {
     pub subtasks: Vec<SubTask>,
     pub linked_note_id: Option<String>,
     #[serde(default)]
+    pub external: Option<ExternalRef>,
+    #[serde(default)]
     pub updated_at: Option<u64>,
     #[serde(default)]
     pub deleted_at: Option<u64>,
@@ -44,6 +57,8 @@ pub struct CalendarEvent {
     pub meeting_url: Option<String>,
     pub linked_task_ids: Vec<String>,
     pub linked_note_ids: Vec<String>,
+    #[serde(default)]
+    pub external: Option<ExternalRef>,
     #[serde(default)]
     pub updated_at: Option<u64>,
     #[serde(default)]
@@ -113,6 +128,8 @@ pub struct NotePage {
     pub last_opened_at: Option<u64>,
     #[serde(default)]
     pub source_url: Option<String>,
+    #[serde(default)]
+    pub external: Option<ExternalRef>,
     #[serde(default)]
     pub deleted_at: Option<u64>,
     #[serde(default)]

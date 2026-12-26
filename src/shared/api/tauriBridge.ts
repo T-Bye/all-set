@@ -4,7 +4,11 @@ import {
   CURRENT_SCHEMA_VERSION,
   type AppInfo,
   type ClippedWebPage,
+  type DiscoveredPlugin,
+  type ExtensionDiscoveryResult,
+  type ExtensionSyncOutput,
   type FetchedRssResult,
+  type McpProbeResult,
   type StorageStatus,
   type WorkspaceSnapshot,
 } from "@shared/types/workspace";
@@ -450,6 +454,121 @@ export async function runCloudSync(params: {
     return {
       ok: false,
       message: err instanceof Error ? err.message : "云同步连接失败",
+    };
+  }
+}
+
+export async function listExtensionPlugins(): Promise<ExtensionDiscoveryResult> {
+  if (!isTauriRuntime()) {
+    return {
+      pluginsDir: "%APPDATA%/com.allset.planner/plugins",
+      plugins: [],
+    };
+  }
+  try {
+    return await invoke<ExtensionDiscoveryResult>("list_extension_plugins");
+  } catch {
+    return { pluginsDir: "", plugins: [] };
+  }
+}
+
+export async function scaffoldExtensionPlugin(
+  template: "jira" | "feishu" | "custom"
+): Promise<{ ok: boolean; plugin?: DiscoveredPlugin; message: string }> {
+  if (!isTauriRuntime()) {
+    return {
+      ok: false,
+      message: "请在桌面端运行以在本地 plugins/ 目录生成标准插件包",
+    };
+  }
+  try {
+    const plugin = await invoke<DiscoveredPlugin>("scaffold_extension_plugin", {
+      template,
+    });
+    return {
+      ok: true,
+      plugin,
+      message: `已生成插件包 ${plugin.dir}/（${plugin.defaultDisabled ? "含密钥占位，默认关闭" : "已就绪"}）`,
+    };
+  } catch (err) {
+    const msg =
+      typeof err === "object" && err && "message" in err
+        ? String((err as { message: string }).message)
+        : String(err);
+    return { ok: false, message: msg };
+  }
+}
+
+export async function probeMcpTools(params: {
+  serverName: string;
+  commandOrUrl: string;
+  envVars?: Record<string, string>;
+}): Promise<McpProbeResult> {
+  if (!isTauriRuntime()) {
+    return {
+      ok: false,
+      serverName: params.serverName,
+      transport: "preview",
+      tools: [],
+      message: "请在桌面端执行真实 MCP 握手与 tools/list 探活",
+    };
+  }
+  try {
+    return await invoke<McpProbeResult>("probe_mcp_tools", {
+      serverName: params.serverName,
+      commandOrUrl: params.commandOrUrl,
+      envVars: params.envVars,
+    });
+  } catch (err) {
+    const msg =
+      typeof err === "object" && err && "message" in err
+        ? String((err as { message: string }).message)
+        : String(err);
+    return {
+      ok: false,
+      serverName: params.serverName,
+      transport: "error",
+      tools: [],
+      message: msg,
+    };
+  }
+}
+
+export async function runCliSkillSync(params: {
+  provider: string;
+  command: string;
+  envVars?: Record<string, string>;
+}): Promise<ExtensionSyncOutput> {
+  if (!isTauriRuntime()) {
+    return {
+      ok: false,
+      provider: params.provider,
+      tasks: [],
+      events: [],
+      notes: [],
+      rawPreview: "",
+      message: "请在桌面端执行本地 CLI Skill 命令",
+    };
+  }
+  try {
+    return await invoke<ExtensionSyncOutput>("run_cli_skill_sync", {
+      provider: params.provider,
+      command: params.command,
+      envVars: params.envVars,
+    });
+  } catch (err) {
+    const msg =
+      typeof err === "object" && err && "message" in err
+        ? String((err as { message: string }).message)
+        : String(err);
+    return {
+      ok: false,
+      provider: params.provider,
+      tasks: [],
+      events: [],
+      notes: [],
+      rawPreview: "",
+      message: msg,
     };
   }
 }

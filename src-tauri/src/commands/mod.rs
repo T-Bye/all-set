@@ -2,10 +2,15 @@ use crate::domain::{
     AppInfo, ClippedWebPage, FetchedRssResult, StorageStatus, WorkspaceSnapshot,
 };
 use crate::error::AppError;
+use crate::infra::extensions::{
+    discover_plugins, probe_mcp_server, run_cli_skill_command, scaffold_plugin_template,
+    DiscoveredPlugin, ExtensionDiscoveryResult, ExtensionSyncOutput, McpProbeResult,
+};
 use crate::infra::network::{fetch_and_clip_webpage, fetch_rss_feed_xml};
 use crate::infra::sync::{sync_with_folder, sync_with_webdav, SyncResult};
 use crate::state::AppState;
-use tauri::State;
+use std::collections::HashMap;
+use tauri::{AppHandle, Manager, State};
 
 #[tauri::command]
 pub fn get_app_info() -> AppInfo {
@@ -88,4 +93,43 @@ pub fn run_folder_sync(
         .map_err(|e| AppError::state_lock(e.to_string()))?;
     *guard = Some(result.merged.clone());
     Ok(result)
+}
+
+#[tauri::command]
+pub fn list_extension_plugins(app: AppHandle) -> Result<ExtensionDiscoveryResult, AppError> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| AppError::storage(format!("无法定位应用数据目录: {e}")))?;
+    discover_plugins(&dir)
+}
+
+#[tauri::command]
+pub fn scaffold_extension_plugin(
+    app: AppHandle,
+    template: String,
+) -> Result<DiscoveredPlugin, AppError> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| AppError::storage(format!("无法定位应用数据目录: {e}")))?;
+    scaffold_plugin_template(&dir, &template)
+}
+
+#[tauri::command]
+pub async fn probe_mcp_tools(
+    server_name: String,
+    command_or_url: String,
+    env_vars: Option<HashMap<String, String>>,
+) -> Result<McpProbeResult, AppError> {
+    probe_mcp_server(&server_name, &command_or_url, env_vars.unwrap_or_default()).await
+}
+
+#[tauri::command]
+pub fn run_cli_skill_sync(
+    provider: String,
+    command: String,
+    env_vars: Option<HashMap<String, String>>,
+) -> Result<ExtensionSyncOutput, AppError> {
+    run_cli_skill_command(&provider, &command, env_vars.unwrap_or_default())
 }

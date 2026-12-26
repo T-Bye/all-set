@@ -440,6 +440,7 @@ mod tests {
                 is_favorite: None,
                 last_opened_at: Some(100),
                 source_url: None,
+                external: None,
                 deleted_at: None,
                 device_id: Some("dev-a".into()),
                 blocks: vec![NoteBlock {
@@ -477,6 +478,7 @@ mod tests {
                 is_favorite: None,
                 last_opened_at: Some(200),
                 source_url: None,
+                external: None,
                 deleted_at: None,
                 device_id: Some("dev-b".into()),
                 blocks: vec![NoteBlock {

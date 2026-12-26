@@ -258,6 +258,24 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {task.external && (
+                    <a
+                      href={task.external.url || "#"}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => {
+                        if (!task.external?.url) e.preventDefault();
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold hover:underline"
+                      style={{
+                        backgroundColor: "var(--as-surface-subtle)",
+                        color: "var(--as-ink-secondary)",
+                      }}
+                    >
+                      <span>{task.external.label ?? task.external.externalId}</span>
+                      {task.external.url && <span>↗</span>}
+                    </a>
+                  )}
                   {task.dueDate === getTodayISO() && (
                     <span
                       className="rounded-full px-2 py-0.5 text-[11px] font-semibold"

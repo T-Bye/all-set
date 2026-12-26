@@ -295,20 +295,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
     model: "deepseek-chat",
     apiKey: "",
   },
-  mcpServers: [
-    {
-      id: "mcp-1",
-      name: "local-filesystem",
-      command: "npx @modelcontextprotocol/server-filesystem ./notes",
-      enabled: true,
-    },
-    {
-      id: "mcp-2",
-      name: "calendar-caldav",
-      command: "uvx mcp-caldav-bridge",
-      enabled: false,
-    },
-  ],
+  // 默认零外部接入：接入哪些 MCP / CLI Skill 完全由用户自己决定
+  mcpServers: [],
   calendarSync: {
     appleConnected: false,
     googleConnected: false,

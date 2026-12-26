@@ -248,6 +248,7 @@ mod tests {
                 tags: vec!["test".into()],
                 subtasks: vec![],
                 linked_note_id: None,
+                external: None,
                 updated_at: Some(123456),
                 deleted_at: None,
                 device_id: Some("dev-unit".into()),

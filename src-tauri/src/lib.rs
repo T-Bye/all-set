@@ -101,7 +101,11 @@ pub fn run() {
             commands::clip_webpage,
             commands::fetch_rss_feed,
             commands::run_webdav_sync,
-            commands::run_folder_sync
+            commands::run_folder_sync,
+            commands::list_extension_plugins,
+            commands::scaffold_extension_plugin,
+            commands::probe_mcp_tools,
+            commands::run_cli_skill_sync
         ])
         .run(tauri::generate_context!())
         .expect("error while running All Set");

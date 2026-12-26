@@ -756,6 +756,43 @@ export function useWorkspace() {
     [commit]
   );
 
+  // --- Merge External Synced Entities (MCP / CLI Skill) ---
+  const mergeExternalEntities = useCallback(
+    (payload: {
+      tasks?: TaskItem[];
+      events?: CalendarEvent[];
+      notes?: NotePage[];
+    }) => {
+      commit((prev) => {
+        const mergeById = <T extends { id: string }>(
+          existing: T[],
+          incoming: T[]
+        ): T[] => {
+          if (incoming.length === 0) return existing;
+          const map = new Map(existing.map((x) => [x.id, x]));
+          const next = [...existing];
+          for (const item of incoming) {
+            if (map.has(item.id)) {
+              const idx = next.findIndex((x) => x.id === item.id);
+              if (idx >= 0) next[idx] = item;
+            } else {
+              next.unshift(item);
+            }
+          }
+          return next;
+        };
+
+        return {
+          ...prev,
+          tasks: mergeById(prev.tasks, payload.tasks ?? []),
+          events: mergeById(prev.events, payload.events ?? []),
+          notes: mergeById(prev.notes, payload.notes ?? []),
+        };
+      });
+    },
+    [commit]
+  );
+
   // --- Settings & Import/Reset ---
   const updateSettings = useCallback(
     (patch: Partial<UserSettings>) => {
@@ -844,6 +881,7 @@ export function useWorkspace() {
     deletePrompt,
     bumpPromptUsage,
     importPrompts,
+    mergeExternalEntities,
     updateSettings,
     replaceWorkspace,
     resetDemoWorkspace,

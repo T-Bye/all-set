@@ -29,7 +29,8 @@ interface AiDrawerProps {
 }
 
 export function AiDrawer({ open, onClose, store, onOpenSettings }: AiDrawerProps) {
-  const { workspace, settings, t } = store;
+  const { workspace, settings, locale, t } = store;
+  const enabledExts = settings.mcpServers.filter((m) => m.enabled);
   const [messages, setMessages] = useState<AiChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -112,6 +113,19 @@ export function AiDrawer({ open, onClose, store, onOpenSettings }: AiDrawerProps
               <Bot className="h-4 w-4" />
             </div>
             <h3 className="text-sm font-semibold">{t("aiTitle")}</h3>
+            {enabledExts.length > 0 && (
+              <span
+                className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                style={{
+                  backgroundColor: "var(--as-accent-soft)",
+                  color: "var(--as-accent)",
+                }}
+              >
+                {locale === "zh-CN"
+                  ? `已授权 ${enabledExts.length} 扩展`
+                  : `${enabledExts.length} ext`}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1">
