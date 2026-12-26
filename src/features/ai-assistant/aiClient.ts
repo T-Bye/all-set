@@ -367,6 +367,8 @@ export async function requestAiAssistant(params: {
 }): Promise<AiResponse> {
   const { prompt, workspace, aiConfig, preset, history = [] } = params;
   const apiKey = aiConfig.apiKey.trim();
+  const baseUrl = (aiConfig.baseUrl.trim() || "https://api.deepseek.com/v1").replace(/\/+$/, "");
+  const isLocalEndpoint = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?/i.test(baseUrl);
 
   const runLocalFallback = (): AiResponse => {
     if (preset === "plan_today") return runOfflinePlanToday(workspace);
@@ -375,34 +377,51 @@ export async function requestAiAssistant(params: {
     return runOfflineGeneral(prompt, workspace);
   };
 
-  if (!apiKey) {
+  // 允许本地 Ollama / 本地大模型在无 API Key 情况下直接发起真实请求
+  if (!apiKey && !isLocalEndpoint) {
     return runLocalFallback();
   }
 
-  const baseUrl = (aiConfig.baseUrl.trim() || "https://api.deepseek.com/v1").replace(/\/+$/, "");
   const model = aiConfig.model.trim() || "deepseek-chat";
   const contextText = buildWorkspaceContext(workspace);
+  const enabledExtensions = (workspace.settings?.mcpServers ?? []).filter((m) => m.enabled);
+  const extensionCatalog =
+    enabledExtensions.length > 0
+      ? `用户已授权启用的标准扩展（渐进式披露摘要）：\n${enabledExtensions
+          .map(
+            (e) =>
+              `- [${e.kind === "cli_skill" ? "CLI" : "MCP"}] ${e.name} (${e.permission === "ask_write" ? "写入需确认" : "只读"})${e.description ? `：${e.description}` : ""}`
+          )
+          .join("\n")}`
+      : "";
 
   const systemPrompt = [
     "你是 All Set 桌面效率工作台的内置 AI 助手，请始终使用简洁清晰的中文回答。",
     "以下是用户当前的实时工作区上下文，请基于真实数据进行分析与建议：",
     contextText,
+    extensionCatalog,
     "当你的回复包含可落地的行动项或拆解子任务时，请在回复末尾使用 `- [TASK] 具体任务标题` 格式列出 2-4 条，方便用户一键添加到待办列表。",
-  ].join("\n\n");
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 
   try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (apiKey) {
+      headers.Authorization = `Bearer ${apiKey}`;
+    }
+
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
+      headers,
       body: JSON.stringify({
         model,
         temperature: 0.4,
         messages: [
           { role: "system", content: systemPrompt },
-          ...history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+          ...history.slice(-8).map((m) => ({ role: m.role, content: m.content })),
           { role: "user", content: prompt },
         ],
       }),

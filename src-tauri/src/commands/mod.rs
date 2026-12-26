@@ -6,7 +6,10 @@ use crate::infra::extensions::{
     discover_plugins, probe_mcp_server, run_cli_skill_command, scaffold_plugin_template,
     DiscoveredPlugin, ExtensionDiscoveryResult, ExtensionSyncOutput, McpProbeResult,
 };
-use crate::infra::network::{fetch_and_clip_webpage, fetch_rss_feed_xml};
+use crate::infra::network::{
+    check_github_latest_release, fetch_and_clip_webpage, fetch_rss_feed_xml, AppUpdateInfo,
+};
+use crate::infra::secrets::{load_local_secrets, save_local_secret};
 use crate::infra::sync::{sync_with_folder, sync_with_webdav, SyncResult};
 use crate::state::AppState;
 use std::collections::HashMap;
@@ -132,4 +135,31 @@ pub fn run_cli_skill_sync(
     env_vars: Option<HashMap<String, String>>,
 ) -> Result<ExtensionSyncOutput, AppError> {
     run_cli_skill_command(&provider, &command, env_vars.unwrap_or_default())
+}
+
+#[tauri::command]
+pub fn get_local_secrets(app: AppHandle) -> Result<HashMap<String, String>, AppError> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| AppError::storage(format!("无法定位应用数据目录: {e}")))?;
+    load_local_secrets(&dir)
+}
+
+#[tauri::command]
+pub fn set_local_secret(
+    app: AppHandle,
+    key: String,
+    value: String,
+) -> Result<HashMap<String, String>, AppError> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| AppError::storage(format!("无法定位应用数据目录: {e}")))?;
+    save_local_secret(&dir, &key, &value)
+}
+
+#[tauri::command]
+pub async fn check_app_update() -> Result<AppUpdateInfo, AppError> {
+    check_github_latest_release().await
 }

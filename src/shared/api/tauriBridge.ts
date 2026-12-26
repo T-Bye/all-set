@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   CURRENT_SCHEMA_VERSION,
   type AppInfo,
+  type CalendarEvent,
   type ClippedWebPage,
   type DiscoveredPlugin,
   type ExtensionDiscoveryResult,
@@ -425,6 +426,77 @@ export async function runFolderSync(params: {
   }
 }
 
+function mergeSnapshotsInJs(
+  local: WorkspaceSnapshot,
+  remote: WorkspaceSnapshot
+): WorkspaceSnapshot {
+  const mergeLww = <T extends { id: string; updatedAt?: number }>(
+    a: T[],
+    b: T[],
+    custom?: (l: T, r: T) => T
+  ): T[] => {
+    const map = new Map<string, T>();
+    const order: string[] = [];
+    for (const item of a) {
+      order.push(item.id);
+      map.set(item.id, item);
+    }
+    for (const r of b) {
+      const l = map.get(r.id);
+      if (l) {
+        map.set(
+          r.id,
+          custom
+            ? custom(l, r)
+            : (r.updatedAt ?? 0) > (l.updatedAt ?? 0)
+              ? r
+              : l
+        );
+      } else {
+        order.push(r.id);
+        map.set(r.id, r);
+      }
+    }
+    return order.map((id) => map.get(id)!).filter(Boolean);
+  };
+
+  return {
+    ...local,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    lastModifiedAt: Math.max(local.lastModifiedAt ?? 0, remote.lastModifiedAt ?? 0),
+    tasks: mergeLww(local.tasks, remote.tasks, (l, r) => {
+      const w = (r.updatedAt ?? 0) > (l.updatedAt ?? 0) ? r : l;
+      return { ...w, tags: Array.from(new Set([...l.tags, ...r.tags])) };
+    }),
+    events: mergeLww(local.events, remote.events),
+    habits: mergeLww(local.habits, remote.habits, (l, r) => {
+      const w = (r.updatedAt ?? 0) > (l.updatedAt ?? 0) ? r : l;
+      return {
+        ...w,
+        completedDates: Array.from(
+          new Set([...l.completedDates, ...r.completedDates])
+        ).sort(),
+      };
+    }),
+    notes: mergeLww(
+      local.notes.map((n) => ({ ...n, updatedAt: n.lastOpenedAt ?? 0 })),
+      remote.notes.map((n) => ({ ...n, updatedAt: n.lastOpenedAt ?? 0 }))
+    ).map((n) => {
+      const orig =
+        local.notes.find((x) => x.id === n.id) ??
+        remote.notes.find((x) => x.id === n.id)!;
+      return { ...orig, ...n, updatedAt: orig.updatedAt };
+    }),
+    folders: mergeLww(local.folders ?? [], remote.folders ?? []),
+    bookmarks: mergeLww(local.bookmarks ?? [], remote.bookmarks ?? []),
+    prompts: mergeLww(local.prompts ?? [], remote.prompts ?? []),
+    rssFeeds:
+      (remote.rssFeeds?.length ?? 0) > (local.rssFeeds?.length ?? 0)
+        ? remote.rssFeeds
+        : local.rssFeeds,
+  };
+}
+
 export async function runCloudSync(params: {
   snapshot: WorkspaceSnapshot;
   endpoint: string;
@@ -432,30 +504,216 @@ export async function runCloudSync(params: {
 }): Promise<SyncRunResponse> {
   const base = params.endpoint.trim().replace(/\/+$/, "");
   if (!base) {
-    return { ok: false, message: "请填写云同步服务地址" };
+    return { ok: false, message: "请填写自建同步服务地址" };
   }
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(params.token ? { Authorization: `Bearer ${params.token}` } : {}),
+  };
+
   try {
+    // 1. Pull latest remote snapshot & merge locally
+    let toPush = params.snapshot;
+    let pulledRemote = false;
+    try {
+      const pullRes = await fetch(`${base}/v1/sync/pull`, { headers });
+      if (pullRes.ok) {
+        const pulled = (await pullRes.json()) as {
+          snapshot?: WorkspaceSnapshot | null;
+        };
+        if (pulled.snapshot && Array.isArray(pulled.snapshot.tasks)) {
+          toPush = mergeSnapshotsInJs(params.snapshot, pulled.snapshot);
+          pulledRemote = true;
+        }
+      }
+    } catch {
+      // If pull fails on first push, continue pushing local snapshot
+    }
+
+    // 2. Push merged snapshot
     const pushRes = await fetch(`${base}/v1/sync/push`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(params.token ? { Authorization: `Bearer ${params.token}` } : {}),
-      },
+      headers,
       body: JSON.stringify({
-        deviceId: params.snapshot.deviceId ?? getOrCreateDeviceId(),
-        snapshot: params.snapshot,
+        deviceId: toPush.deviceId ?? getOrCreateDeviceId(),
+        snapshot: toPush,
       }),
     });
     if (!pushRes.ok) {
-      return { ok: false, message: `云同步返回 HTTP ${pushRes.status}` };
+      return { ok: false, message: `同步服务返回 HTTP ${pushRes.status}` };
     }
-    return { ok: true, message: "云同步成功" };
+    return {
+      ok: true,
+      merged: pulledRemote ? toPush : undefined,
+      message: pulledRemote ? "双向拉取合并并同步完成" : "已同步至自建服务",
+    };
   } catch (err) {
     return {
       ok: false,
-      message: err instanceof Error ? err.message : "云同步连接失败",
+      message: err instanceof Error ? err.message : "自建同步连接失败",
     };
   }
+}
+
+const LOCAL_SECRETS_WEB_KEY = "allset.local_only_secrets";
+
+export async function getLocalSecrets(): Promise<Record<string, string>> {
+  if (isTauriRuntime()) {
+    try {
+      return await invoke<Record<string, string>>("get_local_secrets");
+    } catch {
+      return {};
+    }
+  }
+  try {
+    const raw = localStorage.getItem(LOCAL_SECRETS_WEB_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function setLocalSecret(
+  key: string,
+  value: string
+): Promise<Record<string, string>> {
+  if (isTauriRuntime()) {
+    try {
+      return await invoke<Record<string, string>>("set_local_secret", {
+        key,
+        value,
+      });
+    } catch {
+      return {};
+    }
+  }
+  const cur = await getLocalSecrets();
+  if (!value.trim()) {
+    delete cur[key];
+  } else {
+    cur[key] = value;
+  }
+  localStorage.setItem(LOCAL_SECRETS_WEB_KEY, JSON.stringify(cur));
+  return cur;
+}
+
+export interface AppUpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  notes: string;
+}
+
+export async function checkAppUpdate(): Promise<AppUpdateInfo> {
+  if (isTauriRuntime()) {
+    return await invoke<AppUpdateInfo>("check_app_update");
+  }
+  const current = "0.2.0";
+  try {
+    const resp = await fetch(
+      "https://api.github.com/repos/T-Bye/all-set/releases/latest",
+      { headers: { Accept: "application/vnd.github+json" } }
+    );
+    if (!resp.ok) {
+      return {
+        currentVersion: current,
+        latestVersion: current,
+        hasUpdate: false,
+        releaseUrl: "https://github.com/T-Bye/all-set/releases",
+        notes: "",
+      };
+    }
+    const data = (await resp.json()) as {
+      tag_name?: string;
+      html_url?: string;
+      body?: string;
+    };
+    const latest = (data.tag_name ?? current).replace(/^v/i, "");
+    return {
+      currentVersion: current,
+      latestVersion: latest,
+      hasUpdate: latest !== current && latest.localeCompare(current, undefined, { numeric: true }) > 0,
+      releaseUrl: data.html_url ?? "https://github.com/T-Bye/all-set/releases",
+      notes: (data.body ?? "").slice(0, 200),
+    };
+  } catch {
+    return {
+      currentVersion: current,
+      latestVersion: current,
+      hasUpdate: false,
+      releaseUrl: "https://github.com/T-Bye/all-set/releases",
+      notes: "",
+    };
+  }
+}
+
+export function parseICSFile(raw: string): CalendarEvent[] {
+  const unfolded = raw.replace(/\r?\n[ \t]/g, "");
+  const blocks = unfolded.split("BEGIN:VEVENT").slice(1);
+  const events: CalendarEvent[] = [];
+
+  const parseIcsDate = (val: string): { date: string; time: string } | null => {
+    const m = val.match(/(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/);
+    if (!m) return null;
+    return {
+      date: `${m[1]}-${m[2]}-${m[3]}`,
+      time: m[4] && m[5] ? `${m[4]}:${m[5]}` : "09:00",
+    };
+  };
+
+  blocks.forEach((blk, idx) => {
+    const endIdx = blk.indexOf("END:VEVENT");
+    const body = endIdx >= 0 ? blk.slice(0, endIdx) : blk;
+    const lines = body.split(/\r?\n/);
+
+    let title = "";
+    let uid = "";
+    let startRaw = "";
+    let endRaw = "";
+    let url = "";
+
+    for (const line of lines) {
+      const colon = line.indexOf(":");
+      if (colon < 0) continue;
+      const key = line.slice(0, colon).toUpperCase().split(";")[0];
+      const val = line.slice(colon + 1).trim();
+      if (key === "SUMMARY") title = val.replace(/\\,/g, ",").replace(/\\n/g, " ");
+      else if (key === "UID") uid = val;
+      else if (key === "DTSTART") startRaw = val;
+      else if (key === "DTEND") endRaw = val;
+      else if (key === "URL") url = val;
+      else if (key === "DESCRIPTION" && !url) {
+        const linkMatch = val.match(/https?:\/\/[^\s\\)]+/i);
+        if (linkMatch) url = linkMatch[0];
+      }
+    }
+
+    const start = parseIcsDate(startRaw);
+    if (!title || !start) return;
+    const end = parseIcsDate(endRaw);
+    let endTime = end?.time ?? "";
+    if (!endTime || endTime <= start.time) {
+      const [h, m] = start.time.split(":").map(Number);
+      endTime = `${String(Math.min(23, (h || 9) + 1)).padStart(2, "0")}:${String(m || 0).padStart(2, "0")}`;
+    }
+
+    events.push({
+      id: uid ? `ics-${uid.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32)}` : `ics-${Date.now()}-${idx}`,
+      title,
+      date: start.date,
+      startTime: start.time,
+      endTime,
+      color: "indigo",
+      meetingUrl: url || undefined,
+      linkedTaskIds: [],
+      linkedNoteIds: [],
+      updatedAt: Date.now(),
+      deletedAt: null,
+    });
+  });
+
+  return events;
 }
 
 export async function listExtensionPlugins(): Promise<ExtensionDiscoveryResult> {

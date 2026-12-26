@@ -44,6 +44,30 @@ export function useWorkspace() {
   const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceSnapshot>(() => createSeedWorkspace());
   const [ready, setReady] = useState(false);
+  const [undoNotice, setUndoNotice] = useState<{
+    label: string;
+    snapshot: WorkspaceSnapshot;
+  } | null>(null);
+
+  const pushUndo = useCallback((label: string, snapshot: WorkspaceSnapshot) => {
+    setUndoNotice({ label, snapshot });
+  }, []);
+
+  useEffect(() => {
+    if (!undoNotice) return;
+    const timer = window.setTimeout(() => setUndoNotice(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [undoNotice]);
+
+  const performUndo = useCallback(() => {
+    if (!undoNotice) return;
+    const prevSnap = undoNotice.snapshot;
+    setUndoNotice(null);
+    setWorkspace(prevSnap);
+    void saveWorkspace(prevSnap);
+  }, [undoNotice]);
+
+  const dismissUndo = useCallback(() => setUndoNotice(null), []);
 
   const refreshStorageStatus = useCallback(() => {
     void fetchStorageStatus().then(setStorageStatus);
@@ -144,16 +168,20 @@ export function useWorkspace() {
 
   const deleteTask = useCallback(
     (taskId: string) => {
-      commit((prev) => ({
-        ...prev,
-        tasks: prev.tasks.filter((t) => t.id !== taskId),
-        events: prev.events.map((ev) => ({
-          ...ev,
-          linkedTaskIds: ev.linkedTaskIds.filter((id) => id !== taskId),
-        })),
-      }));
+      commit((prev) => {
+        const target = prev.tasks.find((t) => t.id === taskId);
+        if (target) pushUndo(target.title, prev);
+        return {
+          ...prev,
+          tasks: prev.tasks.filter((t) => t.id !== taskId),
+          events: prev.events.map((ev) => ({
+            ...ev,
+            linkedTaskIds: ev.linkedTaskIds.filter((id) => id !== taskId),
+          })),
+        };
+      });
     },
-    [commit]
+    [commit, pushUndo]
   );
 
   // --- Calendar Events ---
@@ -180,12 +208,16 @@ export function useWorkspace() {
 
   const deleteEvent = useCallback(
     (eventId: string) => {
-      commit((prev) => ({
-        ...prev,
-        events: prev.events.filter((ev) => ev.id !== eventId),
-      }));
+      commit((prev) => {
+        const target = prev.events.find((ev) => ev.id === eventId);
+        if (target) pushUndo(target.title, prev);
+        return {
+          ...prev,
+          events: prev.events.filter((ev) => ev.id !== eventId),
+        };
+      });
     },
-    [commit]
+    [commit, pushUndo]
   );
 
   const scheduleTaskToEvent = useCallback(
@@ -257,12 +289,16 @@ export function useWorkspace() {
 
   const deleteHabit = useCallback(
     (habitId: string) => {
-      commit((prev) => ({
-        ...prev,
-        habits: prev.habits.filter((h) => h.id !== habitId),
-      }));
+      commit((prev) => {
+        const target = prev.habits.find((h) => h.id === habitId);
+        if (target) pushUndo(target.name, prev);
+        return {
+          ...prev,
+          habits: prev.habits.filter((h) => h.id !== habitId),
+        };
+      });
     },
-    [commit]
+    [commit, pushUndo]
   );
 
   // --- Notes & Folders ---
@@ -459,12 +495,17 @@ export function useWorkspace() {
 
   const deleteRssFeed = useCallback(
     (feedId: string) => {
-      commit((prev) => ({
-        ...prev,
-        rssFeeds: (prev.rssFeeds ?? DEFAULT_RSS_FEEDS).filter((f) => f.id !== feedId),
-      }));
+      commit((prev) => {
+        const list = prev.rssFeeds ?? DEFAULT_RSS_FEEDS;
+        const target = list.find((f) => f.id === feedId);
+        if (target) pushUndo(target.title, prev);
+        return {
+          ...prev,
+          rssFeeds: list.filter((f) => f.id !== feedId),
+        };
+      });
     },
-    [commit]
+    [commit, pushUndo]
   );
 
   const markRssArticleRead = useCallback(
@@ -537,12 +578,16 @@ export function useWorkspace() {
 
   const deleteNotePage = useCallback(
     (noteId: string) => {
-      commit((prev) => ({
-        ...prev,
-        notes: prev.notes.filter((n) => n.id !== noteId),
-      }));
+      commit((prev) => {
+        const target = prev.notes.find((n) => n.id === noteId);
+        if (target) pushUndo(target.title, prev);
+        return {
+          ...prev,
+          notes: prev.notes.filter((n) => n.id !== noteId),
+        };
+      });
     },
-    [commit]
+    [commit, pushUndo]
   );
 
   const appendNoteBlock = useCallback(
@@ -633,12 +678,17 @@ export function useWorkspace() {
 
   const deleteBookmark = useCallback(
     (id: string) => {
-      commit((prev) => ({
-        ...prev,
-        bookmarks: (prev.bookmarks ?? DEFAULT_BOOKMARKS).filter((b) => b.id !== id),
-      }));
+      commit((prev) => {
+        const list = prev.bookmarks ?? DEFAULT_BOOKMARKS;
+        const target = list.find((b) => b.id === id);
+        if (target) pushUndo(target.title, prev);
+        return {
+          ...prev,
+          bookmarks: list.filter((b) => b.id !== id),
+        };
+      });
     },
-    [commit]
+    [commit, pushUndo]
   );
 
   const importBookmarks = useCallback(
@@ -707,12 +757,17 @@ export function useWorkspace() {
 
   const deletePrompt = useCallback(
     (id: string) => {
-      commit((prev) => ({
-        ...prev,
-        prompts: (prev.prompts ?? DEFAULT_PROMPTS).filter((p) => p.id !== id),
-      }));
+      commit((prev) => {
+        const list = prev.prompts ?? DEFAULT_PROMPTS;
+        const target = list.find((p) => p.id === id);
+        if (target) pushUndo(target.title, prev);
+        return {
+          ...prev,
+          prompts: list.filter((p) => p.id !== id),
+        };
+      });
     },
-    [commit]
+    [commit, pushUndo]
   );
 
   const bumpPromptUsage = useCallback(
@@ -882,6 +937,9 @@ export function useWorkspace() {
     bumpPromptUsage,
     importPrompts,
     mergeExternalEntities,
+    undoNotice,
+    performUndo,
+    dismissUndo,
     updateSettings,
     replaceWorkspace,
     resetDemoWorkspace,

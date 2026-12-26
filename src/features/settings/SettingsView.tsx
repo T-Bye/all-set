@@ -9,6 +9,7 @@ import {
   FolderSync,
   Globe,
   HardDrive,
+  KeyRound,
   Languages,
   Moon,
   Palette,
@@ -24,15 +25,20 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  checkAppUpdate,
   exportEventsToICS,
+  getLocalSecrets,
   isTauriRuntime,
   listExtensionPlugins,
+  parseICSFile,
   probeMcpTools,
   runCliSkillSync,
   runCloudSync,
   runFolderSync,
   runWebdavSync,
   scaffoldExtensionPlugin,
+  setLocalSecret,
+  type AppUpdateInfo,
   type ExtensionTemplateId,
 } from "@shared/api/tauriBridge";
 import { COLOR_PALETTES } from "@shared/theme/palettes";
@@ -69,13 +75,28 @@ export function SettingsView({ store }: SettingsViewProps) {
   const [diskPlugins, setDiskPlugins] = useState<DiscoveredPlugin[]>([]);
   const [runningExtId, setRunningExtId] = useState<string | null>(null);
   const [pendingConfirmExt, setPendingConfirmExt] = useState<McpServerConfig | null>(null);
+  const [envModalExt, setEnvModalExt] = useState<McpServerConfig | null>(null);
+  const [envDraftText, setEnvDraftText] = useState("");
+  const [localSecrets, setLocalSecrets] = useState<Record<string, string>>({});
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateResult, setUpdateResult] = useState<AppUpdateInfo | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [webdavPassword, setWebdavPassword] = useState("");
   const [cloudToken, setCloudToken] = useState("");
   const [syncing, setSyncing] = useState(false);
   const jsonFileRef = useRef<HTMLInputElement | null>(null);
+  const icsFileRef = useRef<HTMLInputElement | null>(null);
   const skillImportRef = useRef<HTMLInputElement | null>(null);
+
+  // Hydrate persistent local-only secrets (never stored in sync snapshot)
+  useEffect(() => {
+    void getLocalSecrets().then((secrets) => {
+      setLocalSecrets(secrets);
+      if (secrets.webdav_password) setWebdavPassword(secrets.webdav_password);
+      if (secrets.cloud_token) setCloudToken(secrets.cloud_token);
+    });
+  }, []);
 
   const refreshDiskPlugins = async () => {
     const res = await listExtensionPlugins();
@@ -133,13 +154,28 @@ export function SettingsView({ store }: SettingsViewProps) {
     );
   };
 
+  const parseEnvMap = (raw: string): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const line of raw.split(/\r?\n/)) {
+      const idx = line.indexOf("=");
+      if (idx <= 0) continue;
+      const k = line.slice(0, idx).trim();
+      const v = line.slice(idx + 1).trim();
+      if (k) out[k] = v;
+    }
+    return out;
+  };
+
   const executeExtension = async (srv: McpServerConfig) => {
     setRunningExtId(srv.id);
+    const extEnvRaw = localSecrets[`ext_env:${srv.id}`] ?? "";
+    const envVars = parseEnvMap(extEnvRaw);
     try {
       if ((srv.kind ?? "mcp") === "cli_skill") {
         const res = await runCliSkillSync({
           provider: srv.name,
           command: srv.command,
+          envVars,
         });
         if (res.ok) {
           store.mergeExternalEntities({
@@ -160,6 +196,7 @@ export function SettingsView({ store }: SettingsViewProps) {
         const res = await probeMcpTools({
           serverName: srv.name,
           commandOrUrl: srv.command,
+          envVars,
         });
         if (res.ok) {
           store.updateSettings({
@@ -466,7 +503,17 @@ export function SettingsView({ store }: SettingsViewProps) {
   };
 
   const handleExportJson = () => {
-    const blob = new Blob([JSON.stringify(workspace, null, 2)], {
+    // Strip API key from exported backup for security
+    const sanitized: WorkspaceSnapshot = {
+      ...workspace,
+      settings: workspace.settings
+        ? {
+            ...workspace.settings,
+            ai: { ...workspace.settings.ai, apiKey: "" },
+          }
+        : undefined,
+    };
+    const blob = new Blob([JSON.stringify(sanitized, null, 2)], {
       type: "application/json;charset=utf-8",
     });
     const url = URL.createObjectURL(blob);
@@ -475,7 +522,47 @@ export function SettingsView({ store }: SettingsViewProps) {
     a.download = "all-set-backup.json";
     a.click();
     URL.revokeObjectURL(url);
-    flash(isZh ? "已导出备份" : "Backup exported");
+    flash(isZh ? "已导出脱敏备份（不含密钥）" : "Backup exported (keys stripped)");
+  };
+
+  const handleImportIcs = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const events = parseICSFile(String(reader.result ?? ""));
+      if (events.length > 0) {
+        store.mergeExternalEntities({ events });
+        flash(
+          isZh
+            ? `已导入 ${events.length} 条日历日程`
+            : `Imported ${events.length} events`
+        );
+      } else {
+        flash(isZh ? "未识别到有效日程" : "No valid events found");
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
+  const handleCheckUpdateNow = async () => {
+    setCheckingUpdate(true);
+    try {
+      const info = await checkAppUpdate();
+      setUpdateResult(info);
+      flash(
+        info.hasUpdate
+          ? isZh
+            ? `发现新版本 v${info.latestVersion}`
+            : `Update available: v${info.latestVersion}`
+          : isZh
+            ? `当前已是最新版本 (v${info.currentVersion})`
+            : `Up to date (v${info.currentVersion})`
+      );
+    } finally {
+      setCheckingUpdate(false);
+    }
   };
 
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -923,6 +1010,18 @@ export function SettingsView({ store }: SettingsViewProps) {
                         />
                         <button
                           type="button"
+                          onClick={() => {
+                            setEnvModalExt(srv);
+                            setEnvDraftText(localSecrets[`ext_env:${srv.id}`] ?? "");
+                          }}
+                          title={isZh ? "配置本机环境变量与密钥" : "Local env & secrets"}
+                          className="as-btn-ghost flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium"
+                        >
+                          <KeyRound className="h-3 w-3" />
+                          <span>{isZh ? "密钥" : "Env"}</span>
+                        </button>
+                        <button
+                          type="button"
                           disabled={runningExtId === srv.id}
                           onClick={() => handleRunExtensionClick(srv)}
                           title={isCli ? (isZh ? "运行同步" : "Run sync") : (isZh ? "探活 tools/list" : "Probe MCP")}
@@ -1138,6 +1237,66 @@ export function SettingsView({ store }: SettingsViewProps) {
             </div>
           </section>
 
+          {/* 扩展环境变量 / 密钥本机配置弹窗 */}
+          {envModalExt && (
+            <div
+              onClick={() => setEnvModalExt(null)}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="as-sheet w-full max-w-md space-y-3 rounded-2xl p-5"
+                style={{ boxShadow: "var(--as-shadow-float)" }}
+              >
+                <div className="flex items-center gap-2">
+                  <KeyRound className="h-4 w-4" style={{ color: "var(--as-accent)" }} />
+                  <h4 className="text-sm font-semibold">
+                    {envModalExt.name} · {isZh ? "本机环境变量" : "Local Secrets"}
+                  </h4>
+                </div>
+                <textarea
+                  rows={5}
+                  value={envDraftText}
+                  onChange={(e) => setEnvDraftText(e.target.value)}
+                  placeholder={"JIRA_URL=https://your.atlassian.net\nJIRA_API_TOKEN=xxx"}
+                  className="as-input w-full resize-none rounded-xl p-3 font-mono text-xs"
+                />
+                <div
+                  className="text-[11px]"
+                  style={{ color: "var(--as-ink-muted)" }}
+                >
+                  {isZh
+                    ? "仅保存于本机密钥库，绝不写入多端同步或备份导出文件。"
+                    : "Stored locally only. Never synced or exported."}
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEnvModalExt(null)}
+                    className="as-btn-ghost rounded-xl px-3 py-1.5 text-xs"
+                  >
+                    {t("cancel")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const updated = await setLocalSecret(
+                        `ext_env:${envModalExt.id}`,
+                        envDraftText
+                      );
+                      setLocalSecrets(updated);
+                      setEnvModalExt(null);
+                      flash(isZh ? "已保存至本机密钥库" : "Saved locally");
+                    }}
+                    className="as-btn-primary rounded-xl px-3.5 py-1.5 text-xs font-medium"
+                  >
+                    {isZh ? "保存" : "Save"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* 写入前确认弹窗 */}
           {pendingConfirmExt && (
             <div
@@ -1262,8 +1421,12 @@ export function SettingsView({ store }: SettingsViewProps) {
                 <input
                   type="password"
                   value={webdavPassword}
-                  onChange={(e) => setWebdavPassword(e.target.value)}
-                  placeholder={isZh ? "应用密码" : "App Password"}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setWebdavPassword(v);
+                    void setLocalSecret("webdav_password", v).then(setLocalSecrets);
+                  }}
+                  placeholder={isZh ? "应用密码（仅存本机）" : "App Password (local only)"}
                   className="as-input rounded-xl px-3 py-2 text-xs"
                 />
               </div>
@@ -1284,8 +1447,12 @@ export function SettingsView({ store }: SettingsViewProps) {
                 <input
                   type="password"
                   value={cloudToken}
-                  onChange={(e) => setCloudToken(e.target.value)}
-                  placeholder={isZh ? "同步令牌" : "Sync Token"}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setCloudToken(v);
+                    void setLocalSecret("cloud_token", v).then(setLocalSecrets);
+                  }}
+                  placeholder={isZh ? "同步令牌（仅存本机）" : "Sync Token (local only)"}
                   className="as-input rounded-xl px-3 py-2 text-xs"
                 />
               </div>
@@ -1409,8 +1576,23 @@ export function SettingsView({ store }: SettingsViewProps) {
               onChange={handleImportJson}
               className="hidden"
             />
+            <input
+              ref={icsFileRef}
+              type="file"
+              accept=".ics"
+              onChange={handleImportIcs}
+              className="hidden"
+            />
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => icsFileRef.current?.click()}
+                  className="as-btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>{isZh ? "导入日历 (.ics)" : "Import .ics"}</span>
+                </button>
                 <button
                   type="button"
                   onClick={handleExportIcs}
@@ -1434,6 +1616,16 @@ export function SettingsView({ store }: SettingsViewProps) {
                 >
                   <Upload className="h-3.5 w-3.5" />
                   <span>{t("importJsonBtn")}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="settings-check-update-btn"
+                  disabled={checkingUpdate}
+                  onClick={() => void handleCheckUpdateNow()}
+                  className="as-btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? "animate-spin" : ""}`} />
+                  <span>{isZh ? "检查更新" : "Check Updates"}</span>
                 </button>
               </div>
 
@@ -1472,10 +1664,25 @@ export function SettingsView({ store }: SettingsViewProps) {
             </div>
 
             <div
-              className="mt-4 border-t pt-3 text-[11px]"
+              className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[11px]"
               style={{ borderColor: "var(--as-border)", color: "var(--as-ink-muted)" }}
             >
-              All Set v{appInfo?.version ?? "0.2.0"} · MITNC-1.0 (MIT + NO CLAUDE)
+              <span>
+                All Set v{appInfo?.version ?? "0.2.0"} · MITNC-1.0 (MIT + NO CLAUDE)
+              </span>
+              {updateResult?.hasUpdate && (
+                <a
+                  href={updateResult.releaseUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold hover:underline"
+                  style={{ color: "var(--as-accent)" }}
+                >
+                  {isZh
+                    ? `下载新版本 v${updateResult.latestVersion} ↗`
+                    : `Download v${updateResult.latestVersion} ↗`}
+                </a>
+              )}
             </div>
           </section>
         </div>

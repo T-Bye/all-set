@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Moon, Plus, Sparkles, Sun } from "lucide-react";
+import { ArrowUpCircle, Moon, Plus, RotateCcw, Sparkles, Sun, X } from "lucide-react";
 import { Sidebar } from "@app/components/Sidebar";
 import { MiniTrayPanel } from "@app/components/MiniTrayPanel";
 import { TodayView } from "@features/today/TodayView";
@@ -13,7 +13,15 @@ import { QuickLauncher } from "@features/quick-launcher/QuickLauncher";
 import { AiDrawer } from "@features/ai-assistant/AiDrawer";
 import { SettingsView } from "@features/settings/SettingsView";
 import { useWorkspace } from "@shared/stores/useWorkspace";
-import { listenQuickCapture } from "@shared/api/tauriBridge";
+import {
+  checkAppUpdate,
+  getLocalSecrets,
+  listenQuickCapture,
+  runCloudSync,
+  runFolderSync,
+  runWebdavSync,
+  type AppUpdateInfo,
+} from "@shared/api/tauriBridge";
 import type { I18nKey } from "@shared/i18n";
 import type { NavTab } from "@shared/types/workspace";
 
@@ -37,6 +45,63 @@ export default function App() {
   const [launcherOpen, setLauncherOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [miniTrayOpen, setMiniTrayOpen] = useState(false);
+  const [updateBanner, setUpdateBanner] = useState<AppUpdateInfo | null>(null);
+
+  // Real startup update check when autoCheckUpdate is enabled
+  useEffect(() => {
+    if (!store.ready || store.settings.autoCheckUpdate === false) return;
+    let cancelled = false;
+    void checkAppUpdate().then((info) => {
+      if (!cancelled && info.hasUpdate) {
+        setUpdateBanner(info);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [store.ready, store.settings.autoCheckUpdate]);
+
+  // Real periodic auto-sync scheduler (WebDAV / Sync Folder / Self-Hosted Cloud)
+  useEffect(() => {
+    const syncCfg = store.settings.sync;
+    if (!store.ready || !syncCfg || syncCfg.channel === "local") return;
+    const mins = Math.max(1, syncCfg.autoSyncMinutes || 5);
+    const interval = window.setInterval(async () => {
+      const secrets = await getLocalSecrets();
+      const keepCopy = syncCfg.conflictPolicy === "keep_copy";
+      let res;
+      if (syncCfg.channel === "webdav" && syncCfg.endpoint) {
+        res = await runWebdavSync({
+          snapshot: store.workspace,
+          endpoint: syncCfg.endpoint,
+          username: syncCfg.username,
+          password: secrets.webdav_password ?? "",
+          keepCopy,
+        });
+      } else if (syncCfg.channel === "folder" && syncCfg.folderPath) {
+        res = await runFolderSync({
+          snapshot: store.workspace,
+          folderPath: syncCfg.folderPath,
+          keepCopy,
+        });
+      } else if (syncCfg.channel === "cloud" && syncCfg.endpoint) {
+        res = await runCloudSync({
+          snapshot: store.workspace,
+          endpoint: syncCfg.endpoint,
+          token: secrets.cloud_token ?? "",
+        });
+      }
+      if (res?.merged) {
+        store.replaceWorkspace(res.merged);
+      }
+      if (res?.ok) {
+        store.updateSettings({
+          sync: { ...syncCfg, lastSyncedAt: new Date().toLocaleTimeString() },
+        });
+      }
+    }, mins * 60_000);
+    return () => window.clearInterval(interval);
+  }, [store.ready, store.settings.sync]);
 
   useEffect(() => {
     let cleanup: (() => void) | undefined;
@@ -120,6 +185,21 @@ export default function App() {
           </h2>
 
           <div className="flex items-center gap-2">
+            {updateBanner && (
+              <a
+                href={updateBanner.releaseUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--as-accent-soft)",
+                  color: "var(--as-accent)",
+                }}
+              >
+                <ArrowUpCircle className="h-3.5 w-3.5" />
+                <span>v{updateBanner.latestVersion}</span>
+              </a>
+            )}
             {/* Unified command-pill quick capture */}
             <div
               className="hidden h-8 items-center gap-1.5 rounded-full border px-3 transition focus-within:border-[var(--as-accent)] md:flex"
@@ -248,6 +328,37 @@ export default function App() {
         onClose={() => setMiniTrayOpen(false)}
         store={store}
       />
+
+      {/* Global Undo Delete Toast */}
+      {store.undoNotice && (
+        <div
+          data-testid="undo-toast"
+          className="as-sheet fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full px-4 py-2 text-xs"
+          style={{ boxShadow: "var(--as-shadow-float)" }}
+        >
+          <span style={{ color: "var(--as-ink-secondary)" }}>
+            {store.locale === "zh-CN"
+              ? `已删除「${store.undoNotice.label}」`
+              : `Deleted "${store.undoNotice.label}"`}
+          </span>
+          <button
+            type="button"
+            onClick={store.performUndo}
+            className="inline-flex items-center gap-1 font-semibold hover:underline"
+            style={{ color: "var(--as-accent)" }}
+          >
+            <RotateCcw className="h-3 w-3" />
+            <span>{store.locale === "zh-CN" ? "撤回" : "Undo"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={store.dismissUndo}
+            className="as-icon-btn rounded-full p-0.5"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

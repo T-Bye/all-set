@@ -59,6 +59,7 @@ export function AiDrawer({ open, onClose, store, onOpenSettings }: AiDrawerProps
         preset,
         workspace,
         aiConfig: settings.ai,
+        history: messages.map((m) => ({ role: m.role, content: m.content })),
       });
       setMessages((prev) => [
         ...prev,
@@ -212,6 +213,17 @@ export function AiDrawer({ open, onClose, store, onOpenSettings }: AiDrawerProps
                 className="max-w-[92%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap"
               >
                 {msg.content}
+                {msg.errorNote && (
+                  <div
+                    className="mt-2 rounded-lg px-2 py-1 text-[10.5px]"
+                    style={{
+                      backgroundColor: "var(--as-warm-soft)",
+                      color: "var(--as-warm)",
+                    }}
+                  >
+                    {msg.errorNote}
+                  </div>
+                )}
               </div>
 
               {msg.suggestedTasks && msg.suggestedTasks.length > 0 && (

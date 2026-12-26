@@ -165,7 +165,10 @@ pub fn run() {
             commands::list_extension_plugins,
             commands::scaffold_extension_plugin,
             commands::probe_mcp_tools,
-            commands::run_cli_skill_sync
+            commands::run_cli_skill_sync,
+            commands::get_local_secrets,
+            commands::set_local_secret,
+            commands::check_app_update
         ])
         .run(tauri::generate_context!());
 

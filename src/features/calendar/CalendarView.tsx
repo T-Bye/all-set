@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarPlus,
   ChevronLeft,
@@ -8,8 +8,10 @@ import {
   ListTodo,
   Plus,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
+import { parseICSFile } from "@shared/api/tauriBridge";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type {
   CalendarEvent,
@@ -102,6 +104,32 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
   const [anchorDate, setAnchorDate] = useState<string>(today);
   const [draft, setDraft] = useState<EventDraft | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [icsNotice, setIcsNotice] = useState<string | null>(null);
+  const icsInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleImportIcsFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const imported = parseICSFile(String(reader.result ?? ""));
+      if (imported.length > 0) {
+        store.mergeExternalEntities({ events: imported });
+        setIcsNotice(
+          locale === "zh-CN"
+            ? `已导入 ${imported.length} 条日历日程`
+            : `Imported ${imported.length} events`
+        );
+      } else {
+        setIcsNotice(
+          locale === "zh-CN" ? "未在文件中识别到有效日程" : "No valid VEVENT found"
+        );
+      }
+      window.setTimeout(() => setIcsNotice(null), 3000);
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
   const [dragPayload, setDragPayload] = useState<
     { kind: "task"; task: TaskItem } | { kind: "event"; event: CalendarEvent } | null
   >(null);
@@ -374,6 +402,34 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
               </button>
             ))}
           </div>
+
+          <input
+            ref={icsInputRef}
+            type="file"
+            accept=".ics"
+            onChange={handleImportIcsFile}
+            className="hidden"
+          />
+          {icsNotice && (
+            <span
+              className="rounded-lg px-2.5 py-1 text-xs font-medium"
+              style={{
+                backgroundColor: "var(--as-accent-soft)",
+                color: "var(--as-accent)",
+              }}
+            >
+              {icsNotice}
+            </span>
+          )}
+          <button
+            type="button"
+            data-testid="calendar-import-ics-btn"
+            onClick={() => icsInputRef.current?.click()}
+            className="as-btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>{locale === "zh-CN" ? "导入 .ics" : "Import .ics"}</span>
+          </button>
 
           <button
             type="button"

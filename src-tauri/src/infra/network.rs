@@ -273,6 +273,93 @@ pub async fn fetch_rss_feed_xml(url: &str) -> Result<FetchedRssResult, AppError>
     Ok(parse_rss_or_atom(&xml, url))
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateInfo {
+    pub current_version: String,
+    pub latest_version: String,
+    pub has_update: bool,
+    pub release_url: String,
+    pub notes: String,
+}
+
+fn compare_semver(a: &str, b: &str) -> std::cmp::Ordering {
+    let parse = |s: &str| -> Vec<u32> {
+        s.trim()
+            .trim_start_matches('v')
+            .split('.')
+            .map(|p| p.parse::<u32>().unwrap_or(0))
+            .collect()
+    };
+    let va = parse(a);
+    let vb = parse(b);
+    let len = va.len().max(vb.len());
+    for i in 0..len {
+        let x = *va.get(i).unwrap_or(&0);
+        let y = *vb.get(i).unwrap_or(&0);
+        if x != y {
+            return x.cmp(&y);
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
+pub async fn check_github_latest_release() -> Result<AppUpdateInfo, AppError> {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let client = build_client()?;
+    let resp = client
+        .get("https://api.github.com/repos/T-Bye/all-set/releases/latest")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| AppError::storage(format!("检查更新失败: {e}")))?;
+
+    if resp.status().as_u16() == 404 {
+        return Ok(AppUpdateInfo {
+            current_version: current.clone(),
+            latest_version: current,
+            has_update: false,
+            release_url: "https://github.com/T-Bye/all-set/releases".to_string(),
+            notes: "当前已是最新版本".to_string(),
+        });
+    }
+
+    let body = resp
+        .text()
+        .await
+        .map_err(|e| AppError::storage(format!("读取版本信息失败: {e}")))?;
+    let val: serde_json::Value = serde_json::from_str(&body)
+        .map_err(|e| AppError::storage(format!("解析版本 JSON 失败: {e}")))?;
+
+    let latest_raw = val
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or(&current);
+    let latest_clean = latest_raw.trim_start_matches('v').to_string();
+    let release_url = val
+        .get("html_url")
+        .and_then(|v| v.as_str())
+        .unwrap_or("https://github.com/T-Bye/all-set/releases")
+        .to_string();
+    let notes = val
+        .get("body")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .chars()
+        .take(240)
+        .collect();
+
+    let has_update = compare_semver(&latest_clean, &current) == std::cmp::Ordering::Greater;
+
+    Ok(AppUpdateInfo {
+        current_version: current,
+        latest_version: latest_clean,
+        has_update,
+        release_url,
+        notes,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
