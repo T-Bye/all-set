@@ -190,6 +190,7 @@ export interface McpServerConfig {
   description?: string;
   permission?: ExtensionPermission;
   toolsCount?: number;
+  toolsPreview?: string[];
   lastSyncedAt?: string;
 }
 
@@ -203,6 +204,7 @@ export interface DiscoveredPlugin {
   defaultDisabled: boolean;
   hasMcp: boolean;
   mcpServers: string[];
+  mcpCommand?: string;
   hasSkill: boolean;
   skillSummary?: string;
   cliCommand?: string;

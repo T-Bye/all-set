@@ -73,7 +73,8 @@ export function SettingsView({ store }: SettingsViewProps) {
   const [runningExtId, setRunningExtId] = useState<string | null>(null);
   const [pendingConfirmExt, setPendingConfirmExt] = useState<McpServerConfig | null>(null);
   const [envModalExt, setEnvModalExt] = useState<McpServerConfig | null>(null);
-  const [envDraftText, setEnvDraftText] = useState("");
+  const [envDraftMap, setEnvDraftMap] = useState<Record<string, string>>({});
+  const [envExtraText, setEnvExtraText] = useState("");
   const [localSecrets, setLocalSecrets] = useState<Record<string, string>>({});
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateResult, setUpdateResult] = useState<AppUpdateInfo | null>(null);
@@ -197,7 +198,14 @@ export function SettingsView({ store }: SettingsViewProps) {
         if (res.ok) {
           store.updateSettings({
             mcpServers: settings.mcpServers.map((m) =>
-              m.id === srv.id ? { ...m, toolsCount: res.tools.length } : m
+              m.id === srv.id
+                ? {
+                    ...m,
+                    toolsCount: res.tools.length,
+                    toolsPreview: res.tools.slice(0, 6).map((tl) => tl.name),
+                    lastSyncedAt: new Date().toLocaleTimeString(),
+                  }
+                : m
             ),
           });
         }
@@ -208,10 +216,49 @@ export function SettingsView({ store }: SettingsViewProps) {
     }
   };
 
+  const openEnvModalFor = (srv: McpServerConfig) => {
+    const parsed = parseEnvMap(localSecrets[`ext_env:${srv.id}`] ?? "");
+    const tpl = findTemplateForServer(srv);
+    const knownKeys = new Set((tpl?.envFields ?? []).map((f) => f.key));
+    const structured: Record<string, string> = {};
+    for (const f of tpl?.envFields ?? []) {
+      structured[f.key] = parsed[f.key] ?? f.defaultValue ?? "";
+    }
+    const extraLines = Object.entries(parsed)
+      .filter(([k]) => !knownKeys.has(k))
+      .map(([k, v]) => `${k}=${v}`)
+      .join("\n");
+    setEnvDraftMap(structured);
+    setEnvExtraText(extraLines);
+    setEnvModalExt(srv);
+  };
+
+  const getMissingRequiredKeys = (srv: McpServerConfig): string[] => {
+    const tpl = findTemplateForServer(srv);
+    if (!tpl) return [];
+    const saved = parseEnvMap(localSecrets[`ext_env:${srv.id}`] ?? "");
+    return tpl.envFields
+      .filter((f) => f.required && !(saved[f.key] ?? "").trim())
+      .map((f) => f.key);
+  };
+
   const handleRunExtensionClick = (srv: McpServerConfig) => {
-    if (!srv.enabled) {
-      flash(isZh ? "请先开启该工具" : "Enable this tool first");
+    const missing = getMissingRequiredKeys(srv);
+    if (missing.length > 0) {
+      openEnvModalFor(srv);
+      flash(
+        isZh
+          ? `请先填写必填密钥：${missing.join("、")}`
+          : `Fill required keys first: ${missing.join(", ")}`
+      );
       return;
+    }
+    if (!srv.enabled) {
+      store.updateSettings({
+        mcpServers: settings.mcpServers.map((m) =>
+          m.id === srv.id ? { ...m, enabled: true } : m
+        ),
+      });
     }
     if ((srv.permission ?? "readonly") === "ask_write") {
       setPendingConfirmExt(srv);
@@ -310,6 +357,15 @@ export function SettingsView({ store }: SettingsViewProps) {
     e.target.value = "";
   };
 
+  interface EnvFieldSpec {
+    key: string;
+    label: string;
+    placeholder: string;
+    required?: boolean;
+    secret?: boolean;
+    defaultValue?: string;
+  }
+
   const extensionTemplates: {
     id: ExtensionTemplateId;
     label: string;
@@ -319,30 +375,98 @@ export function SettingsView({ store }: SettingsViewProps) {
     description: string;
     permission: ExtensionPermission;
     defaultEnabled: boolean;
+    instantReady?: boolean;
+    envFields: EnvFieldSpec[];
   }[] = [
+    {
+      id: "filesystem",
+      label: isZh ? "本地文件夹" : "Local Folder",
+      name: isZh ? "本地文件夹 (MCP)" : "Local Folder (MCP)",
+      kind: "mcp",
+      command: "npx -y @modelcontextprotocol/server-filesystem .",
+      description: isZh
+        ? "免密钥即刻可用：连接官方 Filesystem MCP 读写本地文档目录"
+        : "Zero-config official Filesystem MCP for local files",
+      permission: "readonly",
+      defaultEnabled: true,
+      instantReady: true,
+      envFields: [],
+    },
+    {
+      id: "custom",
+      label: isZh ? "本地 CLI 示例" : "Local CLI",
+      name: isZh ? "本地 CLI 示例" : "Local CLI Sample",
+      kind: "cli_skill",
+      command:
+        "node -e \"console.log(JSON.stringify({tasks:[{id:'demo-1',title:'来自本地 CLI 的同步任务',priority:'medium',external:{provider:'custom-cli',externalId:'CLI-1',label:'CLI-1'}}]}))\"",
+      description: isZh
+        ? "免密钥即刻可用：运行任意命令输出标准 JSON 自动导入任务/日程/笔记"
+        : "Zero-config local CLI returning {tasks, events, notes} JSON",
+      permission: "readonly",
+      defaultEnabled: true,
+      instantReady: true,
+      envFields: [],
+    },
     {
       id: "jira",
       label: "Jira",
       name: "Jira (MCP)",
       kind: "mcp",
-      command: "npx -y @sooperset/mcp-atlassian",
+      command: "npx -y @aashari/mcp-server-atlassian-jira",
       description: isZh
-        ? "拉取指派给我的 Jira Issue 并同步为待办（需配置 JIRA_URL / TOKEN）"
-        : "Sync assigned Jira issues via standard MCP",
+        ? "使用已验证的 @aashari/mcp-server-atlassian-jira 拉取个人 Jira Issue"
+        : "Verified Jira Cloud MCP (@aashari/mcp-server-atlassian-jira)",
       permission: "ask_write",
       defaultEnabled: false,
+      envFields: [
+        {
+          key: "ATLASSIAN_SITE_NAME",
+          label: isZh ? "Jira 站点子域名" : "Jira Site Name",
+          placeholder: "mycompany（来自 mycompany.atlassian.net）",
+          required: true,
+        },
+        {
+          key: "ATLASSIAN_USER_EMAIL",
+          label: isZh ? "Atlassian 账号邮箱" : "Atlassian Email",
+          placeholder: "you@company.com",
+          required: true,
+        },
+        {
+          key: "ATLASSIAN_API_TOKEN",
+          label: "Atlassian API Token",
+          placeholder: "ATATT3x...",
+          required: true,
+          secret: true,
+        },
+      ],
     },
     {
       id: "feishu",
       label: isZh ? "飞书" : "Feishu",
-      name: isZh ? "飞书 (MCP / Skill)" : "Feishu (MCP / Skill)",
+      name: isZh ? "飞书 (MCP)" : "Feishu (MCP)",
       kind: "mcp",
-      command: "npx -y @larksuiteoapi/lark-mcp mcp -a ${FEISHU_APP_ID} -s ${FEISHU_APP_SECRET}",
+      command:
+        "npx -y @larksuiteoapi/lark-mcp mcp -a ${FEISHU_APP_ID} -s ${FEISHU_APP_SECRET}",
       description: isZh
-        ? "同步飞书今日会议日程链接与飞书待办任务"
-        : "Sync Feishu meetings and tasks via standard MCP",
+        ? "飞书官方 OpenAPI MCP，同步今日会议日程与待办任务"
+        : "Official Feishu/Lark OpenAPI MCP",
       permission: "readonly",
       defaultEnabled: false,
+      envFields: [
+        {
+          key: "FEISHU_APP_ID",
+          label: "Feishu App ID",
+          placeholder: "cli_a1b2c3...",
+          required: true,
+        },
+        {
+          key: "FEISHU_APP_SECRET",
+          label: "Feishu App Secret",
+          placeholder: "应用凭证 App Secret",
+          required: true,
+          secret: true,
+        },
+      ],
     },
     {
       id: "github",
@@ -351,10 +475,19 @@ export function SettingsView({ store }: SettingsViewProps) {
       kind: "mcp",
       command: "npx -y @modelcontextprotocol/server-github",
       description: isZh
-        ? "拉取指派给我的 GitHub Issue 与待审 PR"
-        : "Sync assigned GitHub Issues and PR reviews",
+        ? "官方 GitHub MCP，拉取指派的 Issue 与待审 PR"
+        : "Official GitHub MCP for Issues and PR reviews",
       permission: "ask_write",
       defaultEnabled: false,
+      envFields: [
+        {
+          key: "GITHUB_PERSONAL_ACCESS_TOKEN",
+          label: "GitHub Personal Access Token",
+          placeholder: "ghp_... / github_pat_...",
+          required: true,
+          secret: true,
+        },
+      ],
     },
     {
       id: "gitlab",
@@ -363,22 +496,46 @@ export function SettingsView({ store }: SettingsViewProps) {
       kind: "mcp",
       command: "npx -y @modelcontextprotocol/server-gitlab",
       description: isZh
-        ? "同步自建或官方 GitLab Issue 与 Merge Request"
-        : "Sync GitLab issues and merge requests",
+        ? "官方 GitLab MCP，支持官方与公司自建实例"
+        : "Official GitLab MCP for Issues & MRs",
       permission: "ask_write",
       defaultEnabled: false,
+      envFields: [
+        {
+          key: "GITLAB_PERSONAL_ACCESS_TOKEN",
+          label: "GitLab Access Token",
+          placeholder: "glpat-...",
+          required: true,
+          secret: true,
+        },
+        {
+          key: "GITLAB_API_URL",
+          label: isZh ? "GitLab API 地址（自建必填）" : "GitLab API URL",
+          placeholder: "https://gitlab.com/api/v4",
+          defaultValue: "https://gitlab.com/api/v4",
+        },
+      ],
     },
     {
       id: "linear",
       label: "Linear",
-      name: "Linear (MCP)",
+      name: "Linear (HTTP MCP)",
       kind: "mcp",
-      command: "npx -y mcp-remote https://mcp.linear.app/sse",
+      command: "https://mcp.linear.app/mcp",
       description: isZh
-        ? "同步 Linear 当前迭代个人任务与状态"
-        : "Sync Linear cycle issues via official MCP",
+        ? "直连官方 Streamable HTTP MCP，无需本地 npx"
+        : "Official Linear Streamable HTTP MCP endpoint",
       permission: "ask_write",
       defaultEnabled: false,
+      envFields: [
+        {
+          key: "LINEAR_API_KEY",
+          label: "Linear Personal API Key",
+          placeholder: "lin_api_...",
+          required: true,
+          secret: true,
+        },
+      ],
     },
     {
       id: "notion",
@@ -387,10 +544,19 @@ export function SettingsView({ store }: SettingsViewProps) {
       kind: "mcp",
       command: "npx -y @notionhq/notion-mcp-server",
       description: isZh
-        ? "检索 Notion 知识库文档或拉取数据库待办"
-        : "Query Notion docs and database tasks",
+        ? "官方 Notion MCP v2，检索知识库与数据库待办"
+        : "Official Notion MCP server v2",
       permission: "readonly",
       defaultEnabled: false,
+      envFields: [
+        {
+          key: "NOTION_TOKEN",
+          label: "Notion Integration Token",
+          placeholder: "ntn_... 或 secret_...",
+          required: true,
+          secret: true,
+        },
+      ],
     },
     {
       id: "dingtalk",
@@ -399,10 +565,31 @@ export function SettingsView({ store }: SettingsViewProps) {
       kind: "mcp",
       command: "npx -y dingtalk-mcp",
       description: isZh
-        ? "同步钉钉当日会议日程与审批待办"
-        : "Sync DingTalk meetings and approval tasks",
+        ? "钉钉官方 MCP，同步会议日程、通讯录与任务"
+        : "Official DingTalk MCP server",
       permission: "readonly",
       defaultEnabled: false,
+      envFields: [
+        {
+          key: "DINGTALK_Client_ID",
+          label: "DingTalk Client ID (AppKey)",
+          placeholder: "ding...",
+          required: true,
+        },
+        {
+          key: "DINGTALK_Client_Secret",
+          label: "DingTalk Client Secret (AppSecret)",
+          placeholder: "应用 AppSecret",
+          required: true,
+          secret: true,
+        },
+        {
+          key: "ACTIVE_PROFILES",
+          label: isZh ? "启用模块（逗号分隔）" : "Active Profiles",
+          placeholder: "dingtalk-calendar,dingtalk-tasks",
+          defaultValue: "dingtalk-calendar,dingtalk-tasks",
+        },
+      ],
     },
     {
       id: "slack",
@@ -411,10 +598,25 @@ export function SettingsView({ store }: SettingsViewProps) {
       kind: "mcp",
       command: "npx -y @modelcontextprotocol/server-slack",
       description: isZh
-        ? "将 Slack 收藏/稍后处理消息同步为待办"
-        : "Turn saved Slack items into tasks",
+        ? "官方 Slack MCP，将收藏与重要消息同步为待办"
+        : "Official Slack MCP server",
       permission: "readonly",
       defaultEnabled: false,
+      envFields: [
+        {
+          key: "SLACK_BOT_TOKEN",
+          label: "Slack Bot Token",
+          placeholder: "xoxb-...",
+          required: true,
+          secret: true,
+        },
+        {
+          key: "SLACK_TEAM_ID",
+          label: "Slack Workspace Team ID",
+          placeholder: "T01234567",
+          required: true,
+        },
+      ],
     },
     {
       id: "gcal",
@@ -427,21 +629,36 @@ export function SettingsView({ store }: SettingsViewProps) {
         : "Sync Google Calendar events & Meet links",
       permission: "readonly",
       defaultEnabled: false,
-    },
-    {
-      id: "custom",
-      label: isZh ? "CLI 示例" : "CLI Sample",
-      name: isZh ? "自定义 CLI Skill" : "Custom CLI Skill",
-      kind: "cli_skill",
-      command:
-        "node -e \"console.log(JSON.stringify({tasks:[{id:'demo-1',title:'来自标准 CLI Skill 的示例任务',priority:'medium',external:{provider:'custom-cli',externalId:'CLI-1',label:'CLI-1'}}]}))\"",
-      description: isZh
-        ? "运行任意本地命令输出标准 JSON 自动导入任务/日程/笔记"
-        : "Run any local CLI returning {tasks, events, notes} JSON",
-      permission: "readonly",
-      defaultEnabled: true,
+      envFields: [
+        {
+          key: "GOOGLE_OAUTH_CREDENTIALS",
+          label: isZh ? "OAuth 凭证文件本地路径" : "OAuth Credentials JSON Path",
+          placeholder: "C:\\path\\to\\gcp-oauth.keys.json",
+          required: true,
+        },
+      ],
     },
   ];
+
+  const findTemplateForServer = (srv: McpServerConfig) => {
+    const cmd = srv.command.toLowerCase();
+    const nm = srv.name.toLowerCase();
+    return extensionTemplates.find(
+      (t) =>
+        t.name.toLowerCase() === nm ||
+        (cmd && t.command.toLowerCase() === cmd) ||
+        (t.id === "jira" && (nm.includes("jira") || cmd.includes("atlassian"))) ||
+        (t.id === "feishu" && (nm.includes("飞书") || nm.includes("feishu") || cmd.includes("lark-mcp"))) ||
+        (t.id === "github" && (nm.includes("github") || cmd.includes("server-github"))) ||
+        (t.id === "gitlab" && (nm.includes("gitlab") || cmd.includes("server-gitlab"))) ||
+        (t.id === "linear" && (nm.includes("linear") || cmd.includes("linear.app"))) ||
+        (t.id === "notion" && (nm.includes("notion") || cmd.includes("notion-mcp"))) ||
+        (t.id === "dingtalk" && (nm.includes("钉钉") || nm.includes("dingtalk"))) ||
+        (t.id === "slack" && (nm.includes("slack") || cmd.includes("server-slack"))) ||
+        (t.id === "gcal" && (nm.includes("google") || cmd.includes("google-calendar-mcp"))) ||
+        (t.id === "filesystem" && cmd.includes("server-filesystem"))
+    );
+  };
 
   const handleScaffoldTemplate = async (tpl: ExtensionTemplateId) => {
     const meta = extensionTemplates.find((x) => x.id === tpl);
@@ -944,6 +1161,7 @@ export function SettingsView({ store }: SettingsViewProps) {
                 settings.mcpServers.map((srv) => {
                   const isCli = (srv.kind ?? "mcp") === "cli_skill";
                   const perm = srv.permission ?? "readonly";
+                  const missingKeys = getMissingRequiredKeys(srv);
                   return (
                     <div
                       key={srv.id}
@@ -951,7 +1169,7 @@ export function SettingsView({ store }: SettingsViewProps) {
                       style={{ borderColor: "var(--as-hairline)" }}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span
                             className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
                             style={{
@@ -971,14 +1189,29 @@ export function SettingsView({ store }: SettingsViewProps) {
                           <span className="truncate text-xs font-semibold">
                             {srv.name}
                           </span>
-                          {typeof srv.toolsCount === "number" && (
-                            <span
-                              className="tabular-nums text-[10.5px]"
-                              style={{ color: "var(--as-sage)" }}
+                          {missingKeys.length > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => openEnvModalFor(srv)}
+                              className="rounded-full px-2 py-0.5 text-[10px] font-medium transition hover:opacity-85"
+                              style={{
+                                backgroundColor: "var(--as-ochre-soft)",
+                                color: "var(--as-ochre)",
+                              }}
                             >
-                              {srv.toolsCount} tools
+                              {isZh ? "需先填密钥" : "Keys needed"}
+                            </button>
+                          ) : typeof srv.toolsCount === "number" ? (
+                            <span
+                              className="tabular-nums rounded-full px-2 py-0.5 text-[10px] font-medium"
+                              style={{
+                                backgroundColor: "var(--as-sage-soft)",
+                                color: "var(--as-sage)",
+                              }}
+                            >
+                              {isZh ? `已连通 · ${srv.toolsCount} 工具` : `${srv.toolsCount} tools`}
                             </span>
-                          )}
+                          ) : null}
                           {srv.lastSyncedAt && (
                             <span
                               className="tabular-nums text-[10.5px]"
@@ -1002,6 +1235,22 @@ export function SettingsView({ store }: SettingsViewProps) {
                         >
                           {srv.command || (isZh ? "未填命令" : "No command")}
                         </div>
+                        {srv.toolsPreview && srv.toolsPreview.length > 0 && (
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            {srv.toolsPreview.map((toolName) => (
+                              <span
+                                key={toolName}
+                                className="rounded-md px-1.5 py-0.5 font-mono text-[10px]"
+                                style={{
+                                  backgroundColor: "var(--as-surface-subtle)",
+                                  color: "var(--as-ink-secondary)",
+                                }}
+                              >
+                                {toolName}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -1064,10 +1313,7 @@ export function SettingsView({ store }: SettingsViewProps) {
                         </div>
                         <button
                           type="button"
-                          onClick={() => {
-                            setEnvModalExt(srv);
-                            setEnvDraftText(localSecrets[`ext_env:${srv.id}`] ?? "");
-                          }}
+                          onClick={() => openEnvModalFor(srv)}
                           title={
                             isZh
                               ? "设置连接密钥（仅存在这台设备）"
@@ -1309,9 +1555,19 @@ export function SettingsView({ store }: SettingsViewProps) {
                         type="button"
                         data-testid={`ext-tpl-${tpl.id}`}
                         onClick={() => void handleScaffoldTemplate(tpl.id)}
+                        style={
+                          tpl.instantReady
+                            ? {
+                                borderColor: "var(--as-accent-border)",
+                                backgroundColor: "var(--as-accent-soft)",
+                                color: "var(--as-accent)",
+                              }
+                            : undefined
+                        }
                         className="as-btn-ghost rounded-lg px-2.5 py-1 text-[11px]"
                       >
                         + {tpl.label}
+                        {tpl.instantReady ? (isZh ? " · 免密钥" : " · Ready") : ""}
                       </button>
                     ))}
                   </div>
@@ -1360,7 +1616,7 @@ export function SettingsView({ store }: SettingsViewProps) {
                                     name: pl.displayName,
                                     description: pl.skillSummary ?? pl.description,
                                     kind: pl.cliCommand ? "cli_skill" : "mcp",
-                                    command: pl.cliCommand || pl.path,
+                                    command: pl.cliCommand || pl.mcpCommand || "",
                                     permission:
                                       pl.permission === "ask_write"
                                         ? "ask_write"
@@ -1384,65 +1640,141 @@ export function SettingsView({ store }: SettingsViewProps) {
             )}
           </section>
 
-          {/* 工具连接密钥本机配置弹窗 */}
-          {envModalExt && (
-            <div
-              onClick={() => setEnvModalExt(null)}
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]"
-            >
+          {/* 工具连接密钥本机配置弹窗（按工具结构化表单） */}
+          {envModalExt && (() => {
+            const tpl = findTemplateForServer(envModalExt);
+            const fields = tpl?.envFields ?? [];
+            return (
               <div
-                onClick={(e) => e.stopPropagation()}
-                className="as-sheet w-full max-w-md space-y-3 rounded-2xl p-5"
-                style={{ boxShadow: "var(--as-shadow-float)" }}
+                onClick={() => setEnvModalExt(null)}
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]"
               >
-                <div className="flex items-center gap-2">
-                  <KeyRound className="h-4 w-4" style={{ color: "var(--as-accent)" }} />
-                  <h4 className="text-sm font-semibold">
-                    {envModalExt.name} · {isZh ? "连接密钥与配置" : "Connection Secrets"}
-                  </h4>
-                </div>
-                <textarea
-                  rows={5}
-                  value={envDraftText}
-                  onChange={(e) => setEnvDraftText(e.target.value)}
-                  placeholder={"JIRA_URL=https://your.atlassian.net\nJIRA_API_TOKEN=xxx"}
-                  className="as-input w-full resize-none rounded-xl p-3 font-mono text-xs"
-                />
                 <div
-                  className="text-[11px]"
-                  style={{ color: "var(--as-ink-muted)" }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="as-sheet w-full max-w-md space-y-3.5 rounded-2xl p-5"
+                  style={{ boxShadow: "var(--as-shadow-float)" }}
                 >
-                  {isZh
-                    ? "仅存在这台设备，绝不会同步或随备份导出。"
-                    : "Stored on this device only. Never synced or exported."}
-                </div>
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEnvModalExt(null)}
-                    className="as-btn-ghost rounded-xl px-3 py-1.5 text-xs"
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="h-4 w-4" style={{ color: "var(--as-accent)" }} />
+                    <h4 className="text-sm font-semibold">
+                      {envModalExt.name} · {isZh ? "连接密钥与配置" : "Connection Secrets"}
+                    </h4>
+                  </div>
+
+                  {fields.length > 0 && (
+                    <div className="space-y-2.5">
+                      {fields.map((f) => (
+                        <label key={f.key} className="block space-y-1 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium">
+                              {f.label}
+                              {f.required && (
+                                <span
+                                  className="ml-1"
+                                  style={{ color: "var(--as-accent)" }}
+                                >
+                                  *
+                                </span>
+                              )}
+                            </span>
+                            <span
+                              className="font-mono text-[10px]"
+                              style={{ color: "var(--as-ink-muted)" }}
+                            >
+                              {f.key}
+                            </span>
+                          </div>
+                          <input
+                            type={f.secret ? "password" : "text"}
+                            value={envDraftMap[f.key] ?? ""}
+                            onChange={(e) =>
+                              setEnvDraftMap((prev) => ({
+                                ...prev,
+                                [f.key]: e.target.value,
+                              }))
+                            }
+                            placeholder={f.placeholder}
+                            className="as-input w-full rounded-xl px-3 py-2 font-mono text-xs"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  )}
+
+                  <label className="block space-y-1 text-xs">
+                    <span
+                      className="text-[11px]"
+                      style={{ color: "var(--as-ink-muted)" }}
+                    >
+                      {fields.length > 0
+                        ? isZh
+                          ? "其他环境变量（可选，每行 KEY=VALUE）"
+                          : "Extra env vars (optional, KEY=VALUE)"
+                        : isZh
+                          ? "环境变量（每行 KEY=VALUE）"
+                          : "Environment variables (KEY=VALUE)"}
+                    </span>
+                    <textarea
+                      rows={fields.length > 0 ? 2 : 5}
+                      value={envExtraText}
+                      onChange={(e) => setEnvExtraText(e.target.value)}
+                      placeholder={"API_KEY=xxx\nBASE_URL=https://..."}
+                      className="as-input w-full resize-none rounded-xl p-2.5 font-mono text-xs"
+                    />
+                  </label>
+
+                  <div
+                    className="text-[11px]"
+                    style={{ color: "var(--as-ink-muted)" }}
                   >
-                    {t("cancel")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const updated = await setLocalSecret(
-                        `ext_env:${envModalExt.id}`,
-                        envDraftText
-                      );
-                      setLocalSecrets(updated);
-                      setEnvModalExt(null);
-                      flash(isZh ? "已保存（仅存在这台设备）" : "Saved on this device");
-                    }}
-                    className="as-btn-primary rounded-xl px-3.5 py-1.5 text-xs font-medium"
-                  >
-                    {isZh ? "保存" : "Save"}
-                  </button>
+                    {isZh
+                      ? "仅存在这台设备，绝不会同步或随备份导出。保存后将自动启用该工具。"
+                      : "Stored on this device only. Never synced or exported."}
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEnvModalExt(null)}
+                      className="as-btn-ghost rounded-xl px-3 py-1.5 text-xs"
+                    >
+                      {t("cancel")}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="ext-env-save-btn"
+                      onClick={async () => {
+                        const lines: string[] = [];
+                        for (const f of fields) {
+                          const v = (envDraftMap[f.key] ?? "").trim();
+                          if (v) lines.push(`${f.key}=${v}`);
+                        }
+                        if (envExtraText.trim()) {
+                          lines.push(envExtraText.trim());
+                        }
+                        const updated = await setLocalSecret(
+                          `ext_env:${envModalExt.id}`,
+                          lines.join("\n")
+                        );
+                        setLocalSecrets(updated);
+                        if (!envModalExt.enabled) {
+                          store.updateSettings({
+                            mcpServers: settings.mcpServers.map((m) =>
+                              m.id === envModalExt.id ? { ...m, enabled: true } : m
+                            ),
+                          });
+                        }
+                        setEnvModalExt(null);
+                        flash(isZh ? "已保存并启用该工具" : "Saved and enabled");
+                      }}
+                      className="as-btn-primary rounded-xl px-3.5 py-1.5 text-xs font-medium"
+                    >
+                      {isZh ? "保存" : "Save"}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* 写入前确认弹窗 */}
           {pendingConfirmExt && (

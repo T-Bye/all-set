@@ -838,6 +838,7 @@ export async function listExtensionPlugins(): Promise<ExtensionDiscoveryResult> 
 }
 
 export type ExtensionTemplateId =
+  | "filesystem"
   | "jira"
   | "feishu"
   | "github"
@@ -882,12 +883,95 @@ export async function probeMcpTools(params: {
   envVars?: Record<string, string>;
 }): Promise<McpProbeResult> {
   if (!isTauriRuntime()) {
+    const target = params.commandOrUrl.trim();
+    if (/^https?:\/\//i.test(target)) {
+      const env = params.envVars ?? {};
+      const token =
+        env.Authorization ??
+        env.MCP_AUTH_TOKEN ??
+        env.LINEAR_API_KEY ??
+        env.BEARER_TOKEN ??
+        env.API_TOKEN;
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      };
+      if (token?.trim()) {
+        headers.Authorization = token.includes(" ")
+          ? token.trim()
+          : `Bearer ${token.trim()}`;
+      }
+      try {
+        const initRes = await fetch(target, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "initialize",
+            params: {
+              protocolVersion: "2024-11-05",
+              capabilities: {},
+              clientInfo: { name: "all-set", version: "0.2.0" },
+            },
+          }),
+        });
+        if (initRes.status === 401 || initRes.status === 403) {
+          return {
+            ok: false,
+            serverName: params.serverName,
+            transport: "http",
+            tools: [],
+            message: "认证失败（401/403），请先点击「密钥」填写有效的 API Key",
+          };
+        }
+        const sid = initRes.headers.get("mcp-session-id");
+        if (sid) headers["Mcp-Session-Id"] = sid;
+        const listRes = await fetch(target, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 2,
+            method: "tools/list",
+            params: {},
+          }),
+        });
+        const text = await listRes.text();
+        const jsonLine = text
+          .split(/\r?\n/)
+          .map((l) => l.replace(/^data:\s*/i, "").trim())
+          .find((l) => l.startsWith("{") && l.includes("tools"));
+        const parsed = jsonLine ? JSON.parse(jsonLine) : JSON.parse(text);
+        const tools = Array.isArray(parsed?.result?.tools)
+          ? parsed.result.tools.map((t: { name?: string; description?: string }) => ({
+              name: String(t.name ?? ""),
+              description: String(t.description ?? ""),
+            }))
+          : [];
+        return {
+          ok: true,
+          serverName: params.serverName,
+          transport: "http",
+          tools,
+          message: `已连通 HTTP MCP，发现 ${tools.length} 个可用工具`,
+        };
+      } catch {
+        return {
+          ok: false,
+          serverName: params.serverName,
+          transport: "http",
+          tools: [],
+          message: "浏览器受跨域限制，请在 All Set 桌面端点击「测试连接」直连该 HTTP MCP",
+        };
+      }
+    }
     return {
       ok: false,
       serverName: params.serverName,
       transport: "preview",
       tools: [],
-      message: "请在桌面端测试 MCP 连接并查看可用工具",
+      message: "本地 npx/CLI 工具需在 All Set 桌面端运行（浏览器无法启动本机进程）",
     };
   }
   try {
