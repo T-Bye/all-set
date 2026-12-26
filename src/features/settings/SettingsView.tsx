@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import {
   exportEventsToICS,
+  isTauriRuntime,
   listExtensionPlugins,
   probeMcpTools,
   runCliSkillSync,
@@ -276,26 +277,181 @@ export function SettingsView({ store }: SettingsViewProps) {
     e.target.value = "";
   };
 
+  const extensionTemplates: {
+    id: ExtensionTemplateId;
+    label: string;
+    name: string;
+    kind: ExtensionKind;
+    command: string;
+    description: string;
+    permission: ExtensionPermission;
+    defaultEnabled: boolean;
+  }[] = [
+    {
+      id: "jira",
+      label: "Jira",
+      name: "Jira (MCP)",
+      kind: "mcp",
+      command: "npx -y @sooperset/mcp-atlassian",
+      description: isZh
+        ? "拉取指派给我的 Jira Issue 并同步为待办（需配置 JIRA_URL / TOKEN）"
+        : "Sync assigned Jira issues via standard MCP",
+      permission: "ask_write",
+      defaultEnabled: false,
+    },
+    {
+      id: "feishu",
+      label: isZh ? "飞书" : "Feishu",
+      name: isZh ? "飞书 (MCP / Skill)" : "Feishu (MCP / Skill)",
+      kind: "mcp",
+      command: "npx -y @larksuiteoapi/lark-mcp mcp -a ${FEISHU_APP_ID} -s ${FEISHU_APP_SECRET}",
+      description: isZh
+        ? "同步飞书今日会议日程链接与飞书待办任务"
+        : "Sync Feishu meetings and tasks via standard MCP",
+      permission: "readonly",
+      defaultEnabled: false,
+    },
+    {
+      id: "github",
+      label: "GitHub",
+      name: "GitHub (MCP)",
+      kind: "mcp",
+      command: "npx -y @modelcontextprotocol/server-github",
+      description: isZh
+        ? "拉取指派给我的 GitHub Issue 与待审 PR"
+        : "Sync assigned GitHub Issues and PR reviews",
+      permission: "ask_write",
+      defaultEnabled: false,
+    },
+    {
+      id: "gitlab",
+      label: "GitLab",
+      name: "GitLab (MCP)",
+      kind: "mcp",
+      command: "npx -y @modelcontextprotocol/server-gitlab",
+      description: isZh
+        ? "同步自建或官方 GitLab Issue 与 Merge Request"
+        : "Sync GitLab issues and merge requests",
+      permission: "ask_write",
+      defaultEnabled: false,
+    },
+    {
+      id: "linear",
+      label: "Linear",
+      name: "Linear (MCP)",
+      kind: "mcp",
+      command: "npx -y mcp-remote https://mcp.linear.app/sse",
+      description: isZh
+        ? "同步 Linear 当前迭代个人任务与状态"
+        : "Sync Linear cycle issues via official MCP",
+      permission: "ask_write",
+      defaultEnabled: false,
+    },
+    {
+      id: "notion",
+      label: "Notion",
+      name: "Notion (MCP)",
+      kind: "mcp",
+      command: "npx -y @notionhq/notion-mcp-server",
+      description: isZh
+        ? "检索 Notion 知识库文档或拉取数据库待办"
+        : "Query Notion docs and database tasks",
+      permission: "readonly",
+      defaultEnabled: false,
+    },
+    {
+      id: "dingtalk",
+      label: isZh ? "钉钉" : "DingTalk",
+      name: isZh ? "钉钉 (MCP)" : "DingTalk (MCP)",
+      kind: "mcp",
+      command: "npx -y dingtalk-mcp",
+      description: isZh
+        ? "同步钉钉当日会议日程与审批待办"
+        : "Sync DingTalk meetings and approval tasks",
+      permission: "readonly",
+      defaultEnabled: false,
+    },
+    {
+      id: "slack",
+      label: "Slack",
+      name: "Slack (MCP)",
+      kind: "mcp",
+      command: "npx -y @modelcontextprotocol/server-slack",
+      description: isZh
+        ? "将 Slack 收藏/稍后处理消息同步为待办"
+        : "Turn saved Slack items into tasks",
+      permission: "readonly",
+      defaultEnabled: false,
+    },
+    {
+      id: "gcal",
+      label: isZh ? "Google 日历" : "Google Cal",
+      name: isZh ? "Google 日历 (MCP)" : "Google Calendar (MCP)",
+      kind: "mcp",
+      command: "npx -y @cocal/google-calendar-mcp",
+      description: isZh
+        ? "拉取 Google Calendar 日程与 Meet 会议链接"
+        : "Sync Google Calendar events & Meet links",
+      permission: "readonly",
+      defaultEnabled: false,
+    },
+    {
+      id: "custom",
+      label: isZh ? "CLI 示例" : "CLI Sample",
+      name: isZh ? "自定义 CLI Skill" : "Custom CLI Skill",
+      kind: "cli_skill",
+      command:
+        "node -e \"console.log(JSON.stringify({tasks:[{id:'demo-1',title:'来自标准 CLI Skill 的示例任务',priority:'medium',external:{provider:'custom-cli',externalId:'CLI-1',label:'CLI-1'}}]}))\"",
+      description: isZh
+        ? "运行任意本地命令输出标准 JSON 自动导入任务/日程/笔记"
+        : "Run any local CLI returning {tasks, events, notes} JSON",
+      permission: "readonly",
+      defaultEnabled: true,
+    },
+  ];
+
   const handleScaffoldTemplate = async (tpl: ExtensionTemplateId) => {
-    const res = await scaffoldExtensionPlugin(tpl);
-    flash(res.message);
-    if (res.ok && res.plugin) {
-      await refreshDiskPlugins();
+    const meta = extensionTemplates.find((x) => x.id === tpl);
+    if (!meta) return;
+
+    // 1. Always add into user's extension whitelist if not yet added (works in BOTH Web & Desktop!)
+    const exists = settings.mcpServers.some((m) => m.name === meta.name);
+    if (!exists) {
+      store.updateSettings({
+        mcpServers: [
+          ...settings.mcpServers,
+          {
+            id: createId("ext"),
+            name: meta.name,
+            kind: meta.kind,
+            command: meta.command,
+            description: meta.description,
+            permission: meta.permission,
+            enabled: meta.defaultEnabled,
+          },
+        ],
+      });
+    }
+
+    // 2. In Desktop Tauri runtime, also scaffold the real plugins/<dir>/ bundle on disk
+    if (isTauriRuntime()) {
+      const res = await scaffoldExtensionPlugin(tpl);
+      if (res.ok && res.plugin) {
+        await refreshDiskPlugins();
+      }
+      flash(res.message);
+    } else {
+      flash(
+        exists
+          ? isZh
+            ? `「${meta.name}」已在白名单中`
+            : `${meta.name} is already added`
+          : isZh
+            ? `已添加「${meta.name}」到白名单（${meta.defaultEnabled ? "已启用" : "默认关闭，请核对后开启"}）`
+            : `Added ${meta.name} (${meta.defaultEnabled ? "enabled" : "disabled by default"})`
+      );
     }
   };
-
-  const extensionTemplates: { id: ExtensionTemplateId; label: string }[] = [
-    { id: "jira", label: "Jira" },
-    { id: "feishu", label: isZh ? "飞书" : "Feishu" },
-    { id: "github", label: "GitHub" },
-    { id: "gitlab", label: "GitLab" },
-    { id: "linear", label: "Linear" },
-    { id: "notion", label: "Notion" },
-    { id: "dingtalk", label: isZh ? "钉钉" : "DingTalk" },
-    { id: "slack", label: "Slack" },
-    { id: "gcal", label: isZh ? "Google 日历" : "Google Cal" },
-    { id: "custom", label: isZh ? "CLI 示例" : "CLI Sample" },
-  ];
 
   const handleExportIcs = () => {
     const ics = exportEventsToICS(workspace);
