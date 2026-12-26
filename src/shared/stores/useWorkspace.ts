@@ -23,7 +23,7 @@ import {
   type BookmarkItem,
   type CalendarEvent,
   type ColorPalette,
-  type EventColor,
+  type HabitColor,
   type HabitItem,
   type NoteBlock,
   type NoteFolder,
@@ -272,15 +272,32 @@ export function useWorkspace() {
 
   // --- Habits ---
   const addHabit = useCallback(
-    (name: string, color: EventColor = "indigo") => {
-      const habit: HabitItem = {
-        id: createId("h"),
-        name: name.trim(),
-        color,
-        completedDates: [],
-        ...stamp(),
-      };
-      commit((prev) => ({ ...prev, habits: [...prev.habits, habit] }));
+    (name: string, color?: HabitColor) => {
+      const presetOrder: HabitColor[] = [
+        "indigo",
+        "emerald",
+        "amber",
+        "teal",
+        "sky",
+        "violet",
+        "coral",
+        "rose",
+      ];
+      commit((prev) => {
+        const used = new Set(prev.habits.map((h) => h.color));
+        const autoColor =
+          color ??
+          presetOrder.find((c) => !used.has(c)) ??
+          presetOrder[prev.habits.length % presetOrder.length];
+        const habit: HabitItem = {
+          id: createId("h"),
+          name: name.trim(),
+          color: autoColor,
+          completedDates: [],
+          ...stamp(),
+        };
+        return { ...prev, habits: [...prev.habits, habit] };
+      });
     },
     [commit, workspace.deviceId]
   );

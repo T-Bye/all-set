@@ -3,6 +3,7 @@ export const CURRENT_SCHEMA_VERSION = 3;
 export type Priority = "high" | "medium" | "low";
 export type TaskStatus = "todo" | "in_progress" | "done";
 export type EventColor = "indigo" | "emerald" | "amber" | "rose";
+export type HabitColor = EventColor | "teal" | "sky" | "violet" | "coral";
 export type BlockType =
   | "h1"
   | "h2"
@@ -92,7 +93,7 @@ export interface CalendarEvent extends SyncMeta {
 export interface HabitItem extends SyncMeta {
   id: string;
   name: string;
-  color: EventColor;
+  color: HabitColor;
   completedDates: string[];
 }
 

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Award, Check, Flame, Pencil, Plus, Trash2, TrendingUp, X } from "lucide-react";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
-import type { EventColor, HabitItem } from "@shared/types/workspace";
+import type { HabitColor, HabitItem } from "@shared/types/workspace";
 import {
   computeStreak,
   formatShortLabel,
@@ -13,14 +13,16 @@ interface HabitsViewProps {
   store: WorkspaceStore;
 }
 
-const COLOR_SWATCH: Record<EventColor, string> = {
+const COLOR_SWATCH: Record<HabitColor, string> = {
   indigo: "var(--as-accent)",
   emerald: "var(--as-sage)",
   amber: "var(--as-ochre)",
   rose: "var(--as-warm)",
+  teal: "#2ea89c",
+  sky: "#4f8ef7",
+  violet: "#9b72e6",
+  coral: "#e07a5f",
 };
-
-const ALL_COLORS: EventColor[] = ["indigo", "emerald", "amber", "rose"];
 
 export function HabitsView({ store }: HabitsViewProps) {
   const { workspace, locale, t } = store;
@@ -29,10 +31,8 @@ export function HabitsView({ store }: HabitsViewProps) {
   const days28 = getLastNDates(28, today);
 
   const [name, setName] = useState("");
-  const [color, setColor] = useState<EventColor>("indigo");
   const [editingHabitId, setEditingHabitId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
-  const [editColor, setEditColor] = useState<EventColor>("indigo");
   const [hoveredCell, setHoveredCell] = useState<{
     habitId: string;
     iso: string;
@@ -56,14 +56,13 @@ export function HabitsView({ store }: HabitsViewProps) {
 
   const handleAdd = () => {
     if (!name.trim()) return;
-    store.addHabit(name.trim(), color);
+    store.addHabit(name.trim());
     setName("");
   };
 
   const startEdit = (habit: HabitItem) => {
     setEditingHabitId(habit.id);
     setEditName(habit.name);
-    setEditColor(habit.color);
   };
 
   const cancelEdit = () => {
@@ -78,7 +77,7 @@ export function HabitsView({ store }: HabitsViewProps) {
       ...workspace,
       habits: workspace.habits.map((h) =>
         h.id === habitId
-          ? { ...h, name: trimmed, color: editColor, updatedAt: Date.now() }
+          ? { ...h, name: trimmed, updatedAt: Date.now() }
           : h
       ),
     });
@@ -116,7 +115,7 @@ export function HabitsView({ store }: HabitsViewProps) {
           </div>
         </div>
 
-        <div className="flex flex-1 items-center justify-end gap-2.5">
+        <div className="flex flex-1 items-center justify-end gap-2">
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -124,21 +123,6 @@ export function HabitsView({ store }: HabitsViewProps) {
             placeholder={t("newHabitPlaceholder")}
             className="as-input min-w-44 flex-1 rounded-xl px-3 py-1.5 text-xs sm:max-w-72"
           />
-          <div className="flex items-center gap-1.5">
-            {ALL_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setColor(c)}
-                className="h-5 w-5 rounded-full transition"
-                style={{
-                  backgroundColor: COLOR_SWATCH[c],
-                  outline: color === c ? "2px solid var(--as-ink)" : "none",
-                  outlineOffset: "2px",
-                }}
-              />
-            ))}
-          </div>
           <button
             type="button"
             onClick={handleAdd}
@@ -181,22 +165,6 @@ export function HabitsView({ store }: HabitsViewProps) {
                         }}
                         className="as-input min-w-36 flex-1 rounded-lg px-2.5 py-1 text-sm font-semibold"
                       />
-                      <div className="flex items-center gap-1">
-                        {ALL_COLORS.map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            onClick={() => setEditColor(c)}
-                            className="h-4.5 w-4.5 rounded-full transition"
-                            style={{
-                              backgroundColor: COLOR_SWATCH[c],
-                              outline:
-                                editColor === c ? "2px solid var(--as-ink)" : "none",
-                              outlineOffset: "1.5px",
-                            }}
-                          />
-                        ))}
-                      </div>
                       <button
                         type="button"
                         data-testid={`habit-edit-save-${habit.id}`}
@@ -225,7 +193,7 @@ export function HabitsView({ store }: HabitsViewProps) {
                       <button
                         type="button"
                         data-testid={`habit-edit-${habit.id}`}
-                        title={isZh ? "编辑名称与颜色" : "Edit habit"}
+                        title={isZh ? "编辑名称" : "Rename habit"}
                         onClick={() => startEdit(habit)}
                         className="rounded-md p-1 opacity-0 transition group-hover:opacity-100 hover:bg-[var(--as-surface-subtle)]"
                         style={{ color: "var(--as-ink-muted)" }}
@@ -306,12 +274,19 @@ export function HabitsView({ store }: HabitsViewProps) {
                     </span>
                   )}
                   <span
-                    className="inline-flex shrink-0 items-center gap-1 font-semibold"
-                    style={{ color: "var(--as-accent)" }}
+                    className="inline-flex shrink-0 items-center gap-1.5 font-medium"
+                    style={{ color: "var(--as-ink-secondary)" }}
                   >
                     <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: "var(--as-accent)" }}
+                      className="h-2.5 w-2.5 rounded-[4px]"
+                      style={{
+                        backgroundColor: checkedToday
+                          ? swatch
+                          : `color-mix(in oklab, ${swatch} 12%, transparent)`,
+                        border: checkedToday
+                          ? `1px solid ${swatch}`
+                          : `1.5px dashed color-mix(in oklab, ${swatch} 72%, transparent)`,
+                      }}
                     />
                     {t("today")} ({today.slice(5)})
                   </span>
@@ -344,25 +319,28 @@ export function HabitsView({ store }: HabitsViewProps) {
                         onMouseEnter={() => setHoveredCell({ habitId: habit.id, iso })}
                         onFocus={() => setHoveredCell({ habitId: habit.id, iso })}
                         onClick={() => store.toggleHabitDate(habit.id, iso)}
-                        className="relative flex aspect-square items-center justify-center rounded-md transition hover:scale-110"
+                        className="relative flex aspect-square items-center justify-center rounded-[7px] transition hover:scale-105"
                         style={{
                           backgroundColor: active
                             ? swatch
                             : isTodayCell
-                              ? "var(--as-accent-soft)"
+                              ? `color-mix(in oklab, ${swatch} 11%, var(--as-surface-subtle))`
                               : "var(--as-surface-subtle)",
                           border: isTodayCell
-                            ? "2px solid var(--as-accent)"
+                            ? active
+                              ? `1.5px solid ${swatch}`
+                              : `1.5px dashed color-mix(in oklab, ${swatch} 70%, transparent)`
                             : "1px solid var(--as-hairline)",
-                          boxShadow: isTodayCell
-                            ? "0 0 0 2px var(--as-surface), 0 0 0 3.5px var(--as-accent)"
-                            : undefined,
+                          boxShadow:
+                            isTodayCell && active
+                              ? `0 0 0 2px color-mix(in oklab, ${swatch} 26%, transparent)`
+                              : undefined,
                         }}
                       >
-                        {isTodayCell && !active && (
-                          <span
-                            className="h-1.5 w-1.5 rounded-full"
-                            style={{ backgroundColor: "var(--as-accent)" }}
+                        {isTodayCell && active && (
+                          <Check
+                            className="h-3 w-3 text-white"
+                            strokeWidth={3}
                           />
                         )}
                       </button>
