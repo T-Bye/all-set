@@ -19,12 +19,6 @@ interface RssViewProps {
   onOpenNote: (noteId: string) => void;
 }
 
-const QUICK_FEEDS = [
-  { titleZh: "Hacker News", titleEn: "Hacker News", url: "https://hnrss.org/frontpage" },
-  { titleZh: "阮一峰博客", titleEn: "Rust Blog", url: "https://www.ruanyifeng.com/blog/atom.xml", urlEn: "https://blog.rust-lang.org/feed.xml" },
-  { titleZh: "The Verge", titleEn: "The Verge", url: "https://www.theverge.com/rss/index.xml" },
-];
-
 export function RssView({ store, onOpenNote }: RssViewProps) {
   const { workspace, locale } = store;
   const feeds = workspace.rssFeeds ?? DEFAULT_RSS_FEEDS;
@@ -36,6 +30,7 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
   const [feedTitle, setFeedTitle] = useState("");
   const [loading, setLoading] = useState(false);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
+  const [refreshingAll, setRefreshingAll] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [taskAddedIds, setTaskAddedIds] = useState<Set<string>>(() => new Set());
 
@@ -97,6 +92,31 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
       );
     } finally {
       setRefreshingId(null);
+    }
+  };
+
+  const handleRefreshAll = async () => {
+    if (refreshingAll || feeds.length === 0) return;
+    setRefreshingAll(true);
+    let okCount = 0;
+    try {
+      const results = await Promise.allSettled(
+        feeds.map((f) => store.refreshRssFeed(f.id))
+      );
+      for (const r of results) {
+        if (r.status === "fulfilled" && r.value.fetchedLive) okCount++;
+      }
+      flash(
+        okCount > 0
+          ? isZh
+            ? `已刷新 ${okCount}/${feeds.length} 个订阅源`
+            : `Refreshed ${okCount}/${feeds.length} feeds`
+          : isZh
+            ? "桌面端可直接拉取全部订阅源"
+            : "Use desktop app for live feed fetch"
+      );
+    } finally {
+      setRefreshingAll(false);
     }
   };
 
@@ -168,29 +188,8 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
           </div>
         </form>
 
-        {/* 快捷推荐源 */}
-        <div className="mb-3 flex flex-wrap gap-1">
-          {QUICK_FEEDS.map((qf) => {
-            const label = isZh ? qf.titleZh : qf.titleEn;
-            const targetUrl = !isZh && qf.urlEn ? qf.urlEn : qf.url;
-            return (
-              <button
-                key={qf.url}
-                type="button"
-                onClick={() => {
-                  setFeedUrl(targetUrl);
-                  setFeedTitle(label);
-                }}
-                className="as-btn-ghost rounded-lg px-2 py-0.5 text-[10px]"
-              >
-                + {label}
-              </button>
-            );
-          })}
-        </div>
-
         {/* 订阅列表 */}
-        <div className="flex-1 space-y-1 overflow-y-auto">
+        <div className="flex-1 space-y-0.5 overflow-y-auto">
           <button
             type="button"
             onClick={() => setSelectedFeedId("all")}
@@ -313,6 +312,17 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
                 {notice}
               </span>
             )}
+            <button
+              type="button"
+              disabled={refreshingAll}
+              onClick={() => void handleRefreshAll()}
+              className="as-btn-ghost inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3 w-3 ${refreshingAll ? "animate-spin" : ""}`}
+              />
+              <span>{isZh ? "全部刷新" : "Refresh All"}</span>
+            </button>
             <label className="flex cursor-pointer items-center gap-1.5 text-xs">
               <input
                 type="checkbox"

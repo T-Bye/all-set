@@ -59,13 +59,24 @@ export function migrateWorkspaceSnapshot(
 
   const folders =
     raw.folders && raw.folders.length > 0 ? raw.folders : DEFAULT_FOLDERS;
-  const rssFeeds =
-    raw.rssFeeds && raw.rssFeeds.length > 0 ? raw.rssFeeds : DEFAULT_RSS_FEEDS;
+  const isLegacyDefaultFeeds =
+    !raw.rssFeeds ||
+    raw.rssFeeds.length === 0 ||
+    (raw.rssFeeds.length <= 2 &&
+      raw.rssFeeds.every((f) => f.id === "feed-1" || f.id === "feed-2"));
+  const rssFeeds = isLegacyDefaultFeeds
+    ? [
+        ...(raw.rssFeeds ?? []),
+        ...DEFAULT_RSS_FEEDS.filter(
+          (df) => !(raw.rssFeeds ?? []).some((rf) => rf.id === df.id)
+        ),
+      ]
+    : raw.rssFeeds;
 
   if (fromVersion >= CURRENT_SCHEMA_VERSION && raw.deviceId) {
     return {
       snapshot: { ...raw, folders, rssFeeds, settings: mergedSettings },
-      migrated: false,
+      migrated: isLegacyDefaultFeeds,
       fromVersion,
     };
   }
