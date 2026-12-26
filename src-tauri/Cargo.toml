@@ -3,7 +3,7 @@ name = "all-set"
 version = "0.2.0"
 description = "Cross-platform all-in-one planner: calendar, tasks, habits, notes, and RSS"
 authors = ["All Set Contributors"]
-license = "MIT"
+license-file = "../LICENSE"
 edition = "2021"
 
 [lib]

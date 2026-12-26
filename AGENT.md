@@ -3,7 +3,7 @@
 ## 1. 规格索引
 - 产品规格：[docs/PRODUCT.md](docs/PRODUCT.md)
 - 设计系统与页面交互：[docs/DESIGN.md](docs/DESIGN.md)
-- 开源协议：[LICENSE](LICENSE)（MIT，纯开源不商用）
+- 许可协议：[LICENSE](LICENSE)（MITNC-1.0 / MIT + NO CLAUDE，纯开源社区向不商用）
 
 ## 2. 技术栈与分层约束
 - **目标平台**：Windows / macOS / Linux（Tauri 2 + Rust + React 19 + TypeScript + Tailwind CSS v4）

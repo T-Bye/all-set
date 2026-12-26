@@ -778,7 +778,7 @@ export function SettingsView({ store }: SettingsViewProps) {
               className="mt-4 border-t pt-3 text-[11px]"
               style={{ borderColor: "var(--as-border)", color: "var(--as-ink-muted)" }}
             >
-              All Set v{appInfo?.version ?? "0.2.0"} · MIT Open Source
+              All Set v{appInfo?.version ?? "0.2.0"} · MITNC-1.0 (MIT + NO CLAUDE)
             </div>
           </section>
         </div>
