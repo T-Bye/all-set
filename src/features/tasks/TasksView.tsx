@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   CalendarDays,
   CalendarPlus,
   CheckCircle2,
+  ChevronDown,
   Circle,
   Columns3,
   Eye,
@@ -14,6 +15,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Tag,
   Trash2,
   X,
 } from "lucide-react";
@@ -58,8 +60,29 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
+  const [moreTagsOpen, setMoreTagsOpen] = useState(false);
+  const [tagPopoverSearch, setTagPopoverSearch] = useState("");
+  const moreTagsRef = useRef<HTMLDivElement | null>(null);
   const [syncingExt, setSyncingExt] = useState(false);
   const [extNotice, setExtNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!moreTagsOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (moreTagsRef.current && !moreTagsRef.current.contains(e.target as Node)) {
+        setMoreTagsOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreTagsOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [moreTagsOpen]);
 
   const enabledCliSkills = useMemo(
     () =>
@@ -106,11 +129,38 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
     }
   };
 
-  const allTags = useMemo(() => {
-    const set = new Set<string>();
-    workspace.tasks.forEach((item) => item.tags.forEach((tg) => set.add(tg)));
-    return Array.from(set);
+  // Count tasks per tag and sort most-used first so high-frequency categories always stay visible
+  const tagCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    workspace.tasks.forEach((item) =>
+      item.tags.forEach((tg) => map.set(tg, (map.get(tg) ?? 0) + 1))
+    );
+    return map;
   }, [workspace.tasks]);
+
+  const allTags = useMemo(
+    () =>
+      Array.from(tagCounts.keys()).sort(
+        (a, b) => (tagCounts.get(b) ?? 0) - (tagCounts.get(a) ?? 0)
+      ),
+    [tagCounts]
+  );
+
+  const MAX_INLINE_TAGS = 4;
+  const { visibleTags, overflowTags } = useMemo(() => {
+    if (allTags.length <= MAX_INLINE_TAGS) {
+      return { visibleTags: allTags, overflowTags: [] as string[] };
+    }
+    const head = allTags.slice(0, MAX_INLINE_TAGS);
+    if (tagFilter !== "all" && !head.includes(tagFilter) && allTags.includes(tagFilter)) {
+      head[MAX_INLINE_TAGS - 1] = tagFilter;
+    }
+    const headSet = new Set(head);
+    return {
+      visibleTags: head,
+      overflowTags: allTags.filter((tg) => !headSet.has(tg)),
+    };
+  }, [allTags, tagFilter]);
 
   const completedCount = useMemo(
     () => workspace.tasks.filter((item) => item.completed).length,
@@ -411,12 +461,12 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
           </div>
         </div>
 
-        {/* 第二行：一键横向胶囊筛选条（优先级分段 + 横向滚动标签胶囊 + 隐藏已完成开关） */}
+        {/* 第二行：一键横向胶囊筛选条（优先级分段 + 精简 Top 4 分类胶囊 + 更多收纳浮层 + 隐藏已完成） */}
         <div
           className="flex flex-wrap items-center justify-between gap-2.5 border-t pt-3"
           style={{ borderColor: "var(--as-hairline)" }}
         >
-          <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-x-auto pb-0.5">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
             {/* 优先级分段胶囊：全部 | 高 | 中 | 低 */}
             <div
               className="inline-flex shrink-0 items-center rounded-xl p-0.5"
@@ -468,9 +518,14 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
               })}
             </div>
 
-            {/* 可横向滚动的标签胶囊 */}
+            {/* 精简分类胶囊：仅展示最常用的前 4 个，其余收纳进「+N 更多」精致浮层，彻底告别长条与滚动条 */}
             {allTags.length > 0 && (
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Tag
+                  className="mr-0.5 h-3.5 w-3.5 shrink-0"
+                  strokeWidth={1.7}
+                  style={{ color: "var(--as-ink-muted)" }}
+                />
                 <button
                   type="button"
                   data-testid="tasks-filter-tag-all"
@@ -490,9 +545,9 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
                         }
                   }
                 >
-                  #{t("all")}
+                  {t("all")}
                 </button>
-                {allTags.map((tg) => {
+                {visibleTags.map((tg) => {
                   const active = tagFilter === tg;
                   return (
                     <button
@@ -500,7 +555,7 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
                       type="button"
                       data-testid={`tasks-filter-tag-${tg}`}
                       onClick={() => setTagFilter(active ? "all" : tg)}
-                      className="shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition hover:border-[var(--as-border-strong)]"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition hover:border-[var(--as-border-strong)]"
                       style={
                         active
                           ? {
@@ -515,10 +570,116 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
                             }
                       }
                     >
-                      #{tg}
+                      <span>{tg}</span>
                     </button>
                   );
                 })}
+
+                {overflowTags.length > 0 && (
+                  <div ref={moreTagsRef} className="relative inline-flex">
+                    <button
+                      type="button"
+                      data-testid="tasks-filter-tags-more"
+                      onClick={() => {
+                        setMoreTagsOpen((v) => !v);
+                        setTagPopoverSearch("");
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition hover:border-[var(--as-border-strong)]"
+                      style={
+                        moreTagsOpen
+                          ? {
+                              backgroundColor: "var(--as-nav-active-bg)",
+                              borderColor: "var(--as-accent)",
+                              color: "var(--as-ink)",
+                            }
+                          : {
+                              backgroundColor: "var(--as-surface-subtle)",
+                              borderColor: "var(--as-hairline)",
+                              color: "var(--as-ink-secondary)",
+                            }
+                      }
+                    >
+                      <span>
+                        +{overflowTags.length} {isZh ? "更多" : "more"}
+                      </span>
+                      <ChevronDown
+                        className={`h-3 w-3 transition-transform ${
+                          moreTagsOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+
+                    {moreTagsOpen && (
+                      <div
+                        data-testid="tasks-filter-tags-popover"
+                        className="as-sheet absolute top-full left-0 z-50 mt-1.5 w-60 rounded-2xl border p-2.5"
+                        style={{
+                          borderColor: "var(--as-border-strong)",
+                          boxShadow: "var(--as-shadow-float)",
+                        }}
+                      >
+                        {allTags.length > 6 && (
+                          <div className="relative mb-2">
+                            <Search
+                              className="pointer-events-none absolute top-2 left-2.5 h-3 w-3"
+                              style={{ color: "var(--as-ink-muted)" }}
+                            />
+                            <input
+                              autoFocus
+                              value={tagPopoverSearch}
+                              onChange={(e) => setTagPopoverSearch(e.target.value)}
+                              placeholder={isZh ? "筛选分类..." : "Filter tags..."}
+                              className="as-input w-full rounded-xl py-1 pr-2.5 pl-7 text-xs"
+                            />
+                          </div>
+                        )}
+                        <div className="flex max-h-52 flex-wrap gap-1.5 overflow-y-auto">
+                          {allTags
+                            .filter((tg) =>
+                              !tagPopoverSearch.trim()
+                                ? true
+                                : tg
+                                    .toLowerCase()
+                                    .includes(tagPopoverSearch.trim().toLowerCase())
+                            )
+                            .map((tg) => {
+                              const active = tagFilter === tg;
+                              const cnt = tagCounts.get(tg) ?? 0;
+                              return (
+                                <button
+                                  key={tg}
+                                  type="button"
+                                  onClick={() => {
+                                    setTagFilter(active ? "all" : tg);
+                                    setMoreTagsOpen(false);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition hover:border-[var(--as-border-strong)]"
+                                  style={
+                                    active
+                                      ? {
+                                          backgroundColor: "var(--as-accent-soft)",
+                                          borderColor: "var(--as-accent-border)",
+                                          color: "var(--as-accent)",
+                                        }
+                                      : {
+                                          backgroundColor: "var(--as-surface-subtle)",
+                                          borderColor: "var(--as-hairline)",
+                                          color: "var(--as-ink-secondary)",
+                                        }
+                                  }
+                                >
+                                  <span>{tg}</span>
+                                  <span className="tabular-nums text-[10px] opacity-65">
+                                    {cnt}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
