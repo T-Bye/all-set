@@ -8,8 +8,9 @@
 ## 2. 技术栈与分层约束
 - **目标平台**：Windows / macOS / Linux（Tauri 2 + Rust + React 19 + TypeScript + Tailwind CSS v4）
 - **前端单向依赖**：`src/app -> src/features -> src/shared`（禁止跨 feature 耦合内部实现、禁止 `shared` 反向引用 `features`）
-- **后端三层依赖**：`src-tauri/src/commands -> state/domain -> infra/{storage,sync,rss,clipper}`
-- **原生桌面能力**：内置 SQLite（`rusqlite` WAL 模式 `allset.db`）、系统托盘（关闭自动最小化驻留）、单实例防重、全局快捷键 `Alt+Space` 跨窗口唤起速记
+- **后端三层依赖**：`src-tauri/src/commands -> state/domain -> infra/{storage,sync,network,extensions,secrets}`
+- **原生桌面能力**：内置 SQLite（`rusqlite` WAL 模式 `allset.db`）、本机独占密钥库（`local-secrets.json`，绝不进入同步/导出）、系统托盘（关闭自动最小化驻留）、单实例防重、全局快捷键 `Alt+Space` 跨窗口唤起速记
+- **标准协议扩展**：仅接受标准协议（`MCP` 与 `CLI Skill` / `plugins/<dir>/` 插件包），接入白名单与权限（只读 / 写入前确认）完全由用户决定
 - **周边服务与官网**：`cloud-sync/`（开源自建 Cloudflare Workers + D1 同步服务）、`website/`（开源项目静态官网）
 - **契约一致性**：Rust `domain` 全部使用 `#[serde(rename_all = "camelCase")]`，与 `src/shared/types/workspace.ts` 1:1 对齐。
 
@@ -23,3 +24,9 @@
 - 前端修改后必须通过：`npm run build`（`tsc --noEmit && vite build`）
 - Rust 修改后必须通过：`cargo test --manifest-path src-tauri/Cargo.toml` 与 `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`
 - 桌面发版打包：`npm run tauri build`
+
+## 5. 缺陷排查与修复原则（第一性原则）
+1. **先证根因，再动代码**：修复任何 Bug 必须从第一性原则出发，先通过可观测证据（真实报错栈、崩溃日志、网络/IPC 报文、最小复现步骤、源码调用链）定位根本原因，**禁止靠猜、禁止盲目加 try-catch 吞错或打表面补丁掩盖症状**。
+2. **还原真实触发链路**：逐层拆解现象背后的必要条件（输入状态 → 控制流/异步时序 → 底层系统/运行时边界），确认“为什么必然发生”，直到根因可被逻辑与实验双重证伪。
+3. **从根因处最小闭环修复**：直接在根因所在层修复，同步检查同类边界与回归风险，并补充针对该根因的单元测试或端到端验证。
+4. **未实测不宣称已修**：没有在真实目标环境或对应测试中复现并验证修复通过前，必须如实说明验证边界，不得含糊宣称“已彻底修复”。
