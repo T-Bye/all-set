@@ -973,6 +973,28 @@ export function NotesView({
                     </button>
                   </div>
 
+                  {/* 外部工具来源徽章 */}
+                  {currentNote.external && (
+                    <a
+                      href={currentNote.external.url || "#"}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => {
+                        if (!currentNote.external?.url) e.preventDefault();
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium hover:underline"
+                      style={{
+                        backgroundColor: "var(--as-accent-soft)",
+                        color: "var(--as-accent)",
+                      }}
+                    >
+                      <span>
+                        {currentNote.external.label ?? currentNote.external.provider}
+                      </span>
+                      {currentNote.external.url && <span>↗</span>}
+                    </a>
+                  )}
+
                   {/* 来源网页徽章 */}
                   {currentNote.sourceUrl && (
                     <a

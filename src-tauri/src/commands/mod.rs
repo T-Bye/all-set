@@ -3,8 +3,9 @@ use crate::domain::{
 };
 use crate::error::AppError;
 use crate::infra::extensions::{
-    discover_plugins, probe_mcp_server, run_cli_skill_command, scaffold_plugin_template,
-    DiscoveredPlugin, ExtensionDiscoveryResult, ExtensionSyncOutput, McpProbeResult,
+    call_mcp_tool as run_mcp_tool_call, discover_plugins, probe_mcp_server,
+    run_cli_skill_command, scaffold_plugin_template, DiscoveredPlugin, ExtensionDiscoveryResult,
+    ExtensionSyncOutput, McpCallResult, McpProbeResult,
 };
 use crate::infra::network::{
     check_github_latest_release, fetch_and_clip_webpage, fetch_rss_feed_xml, AppUpdateInfo,
@@ -133,6 +134,24 @@ pub async fn probe_mcp_tools(
     env_vars: Option<HashMap<String, String>>,
 ) -> Result<McpProbeResult, AppError> {
     probe_mcp_server(&server_name, &command_or_url, env_vars.unwrap_or_default()).await
+}
+
+#[tauri::command]
+pub async fn call_mcp_tool(
+    server_name: String,
+    command_or_url: String,
+    env_vars: Option<HashMap<String, String>>,
+    tool_name: String,
+    arguments: Option<serde_json::Value>,
+) -> Result<McpCallResult, AppError> {
+    run_mcp_tool_call(
+        &server_name,
+        &command_or_url,
+        env_vars.unwrap_or_default(),
+        &tool_name,
+        arguments.unwrap_or_else(|| serde_json::json!({})),
+    )
+    .await
 }
 
 #[tauri::command]

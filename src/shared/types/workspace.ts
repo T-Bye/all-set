@@ -221,6 +221,7 @@ export interface ExtensionDiscoveryResult {
 export interface McpToolInfo {
   name: string;
   description: string;
+  inputSchema?: Record<string, unknown>;
 }
 
 export interface McpProbeResult {
@@ -228,6 +229,15 @@ export interface McpProbeResult {
   serverName: string;
   transport: string;
   tools: McpToolInfo[];
+  message: string;
+}
+
+export interface McpCallResult {
+  ok: boolean;
+  serverName: string;
+  toolName: string;
+  text: string;
+  isError: boolean;
   message: string;
 }
 

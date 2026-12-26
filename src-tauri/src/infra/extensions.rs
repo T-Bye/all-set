@@ -68,6 +68,8 @@ pub struct ExtensionDiscoveryResult {
 pub struct McpToolInfo {
     pub name: String,
     pub description: String,
+    #[serde(default)]
+    pub input_schema: Value,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -77,6 +79,17 @@ pub struct McpProbeResult {
     pub server_name: String,
     pub transport: String,
     pub tools: Vec<McpToolInfo>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpCallResult {
+    pub ok: bool,
+    pub server_name: String,
+    pub tool_name: String,
+    pub text: String,
+    pub is_error: bool,
     pub message: String,
 }
 
@@ -990,15 +1003,363 @@ fn parse_mcp_payload(text: &str) -> (bool, Vec<McpToolInfo>) {
                         .and_then(|v| v.as_str())
                         .unwrap_or("")
                         .to_string();
+                    let input_schema = item
+                        .get("inputSchema")
+                        .cloned()
+                        .unwrap_or_else(|| json!({ "type": "object", "properties": {} }));
                     out.push(McpToolInfo {
                         name: name.to_string(),
                         description: desc,
+                        input_schema,
                     });
                 }
             }
         }
     }
     (valid_rpc, out)
+}
+
+fn extract_mcp_call_result(text: &str) -> Option<(bool, String)> {
+    for line in text.lines() {
+        let trimmed = line.trim().trim_start_matches("data:").trim();
+        if !trimmed.starts_with('{') {
+            continue;
+        }
+        let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
+            continue;
+        };
+        let is_call_id = val.get("id").and_then(|v| v.as_i64()) == Some(2);
+        let Some(result) = val.get("result") else {
+            continue;
+        };
+        if !is_call_id && result.get("content").is_none() && result.get("structuredContent").is_none()
+        {
+            continue;
+        }
+        let is_error = result
+            .get("isError")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(content_arr) = result.get("content").and_then(|c| c.as_array()) {
+            for item in content_arr {
+                if let Some(t) = item.get("text").and_then(|v| v.as_str()) {
+                    parts.push(t.to_string());
+                } else if let Some(res_text) = item
+                    .get("resource")
+                    .and_then(|r| r.get("text"))
+                    .and_then(|v| v.as_str())
+                {
+                    parts.push(res_text.to_string());
+                } else {
+                    parts.push(item.to_string());
+                }
+            }
+        }
+        if parts.is_empty() {
+            if let Some(sc) = result.get("structuredContent") {
+                parts.push(sc.to_string());
+            } else {
+                parts.push(result.to_string());
+            }
+        }
+        return Some((is_error, parts.join("\n")));
+    }
+    None
+}
+
+/// Real MCP `tools/call` invocation over Streamable HTTP or local stdio
+pub async fn call_mcp_tool(
+    server_name: &str,
+    command_or_url: &str,
+    env_vars: HashMap<String, String>,
+    tool_name: &str,
+    arguments: Value,
+) -> Result<McpCallResult, AppError> {
+    let raw_target = command_or_url.trim();
+    if raw_target.is_empty() {
+        return Err(AppError::storage("请先填写 MCP 启动命令或 HTTP 地址"));
+    }
+    if tool_name.trim().is_empty() {
+        return Err(AppError::storage("工具名称不能为空"));
+    }
+    let target = expand_command_placeholders(raw_target, &env_vars)?;
+    let args_val = if arguments.is_object() {
+        arguments
+    } else {
+        json!({})
+    };
+
+    if target.starts_with("http://") || target.starts_with("https://") {
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(30))
+            .user_agent("All Set/0.2")
+            .build()
+            .map_err(|e| AppError::storage(format!("初始化 HTTP 客户端失败: {e}")))?;
+
+        let bearer = resolve_bearer_header(&env_vars);
+        let init_payload = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": { "name": "all-set", "version": env!("CARGO_PKG_VERSION") }
+            }
+        });
+        let mut init_req = client
+            .post(&target)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json, text/event-stream")
+            .body(init_payload.to_string());
+        if let Some(ref auth) = bearer {
+            init_req = init_req.header("Authorization", auth);
+        }
+        let init_resp = init_req
+            .send()
+            .await
+            .map_err(|e| AppError::storage(format!("MCP HTTP 连接失败: {e}")))?;
+        if init_resp.status().as_u16() == 401 || init_resp.status().as_u16() == 403 {
+            return Err(AppError::storage("MCP 认证失败（401/403），请检查密钥"));
+        }
+        let session_id = init_resp
+            .headers()
+            .get("mcp-session-id")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string());
+
+        let mut notif_req = client
+            .post(&target)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json, text/event-stream")
+            .body(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }).to_string());
+        if let Some(ref auth) = bearer {
+            notif_req = notif_req.header("Authorization", auth);
+        }
+        if let Some(ref sid) = session_id {
+            notif_req = notif_req.header("Mcp-Session-Id", sid);
+        }
+        let _ = notif_req.send().await;
+
+        let call_payload = json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": tool_name,
+                "arguments": args_val
+            }
+        });
+        let mut call_req = client
+            .post(&target)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json, text/event-stream")
+            .body(call_payload.to_string());
+        if let Some(ref auth) = bearer {
+            call_req = call_req.header("Authorization", auth);
+        }
+        if let Some(ref sid) = session_id {
+            call_req = call_req.header("Mcp-Session-Id", sid);
+        }
+
+        let resp = call_req
+            .send()
+            .await
+            .map_err(|e| AppError::storage(format!("MCP tools/call 请求失败: {e}")))?;
+        if !resp.status().is_success() {
+            return Err(AppError::storage(format!(
+                "MCP tools/call 返回错误状态 {}",
+                resp.status()
+            )));
+        }
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| AppError::storage(format!("读取 MCP 响应失败: {e}")))?;
+        if let Some(err) = extract_jsonrpc_error(&body) {
+            return Err(AppError::storage(format!("MCP 工具返回错误: {err}")));
+        }
+        let (is_error, out_text) = extract_mcp_call_result(&body)
+            .ok_or_else(|| AppError::storage("MCP 未返回有效的 tools/call 结果"))?;
+        return Ok(McpCallResult {
+            ok: !is_error,
+            server_name: server_name.to_string(),
+            tool_name: tool_name.to_string(),
+            message: if is_error {
+                format!("{} · {} 执行返回错误", server_name, tool_name)
+            } else {
+                format!("已调用 {} · {}", server_name, tool_name)
+            },
+            text: out_text,
+            is_error,
+        });
+    }
+
+    let server_name_owned = server_name.to_string();
+    let tool_name_owned = tool_name.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        call_stdio_tool_blocking(
+            &server_name_owned,
+            &target,
+            env_vars,
+            &tool_name_owned,
+            args_val,
+        )
+    })
+    .await
+    .map_err(|e| AppError::storage(format!("MCP 调用任务异常: {e}")))?
+}
+
+fn call_stdio_tool_blocking(
+    server_name: &str,
+    target: &str,
+    env_vars: HashMap<String, String>,
+    tool_name: &str,
+    arguments: Value,
+) -> Result<McpCallResult, AppError> {
+    let mut cmd = build_shell_command(target);
+    for (k, v) in env_vars {
+        if !v.trim().is_empty() {
+            cmd.env(k, v);
+        }
+    }
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| AppError::storage(format!("启动本地 MCP 进程失败: {e}")))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let init = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": { "name": "all-set", "version": env!("CARGO_PKG_VERSION") }
+            }
+        });
+        let initialized = json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/initialized"
+        });
+        let call_req = json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": tool_name,
+                "arguments": arguments
+            }
+        });
+        let _ = writeln!(stdin, "{init}");
+        let _ = writeln!(stdin, "{initialized}");
+        let _ = writeln!(stdin, "{call_req}");
+        let _ = stdin.flush();
+    }
+
+    let stderr_handle = child.stderr.take().map(|mut stderr| {
+        thread::spawn(move || {
+            let mut buf = String::new();
+            let _ = stderr.read_to_string(&mut buf);
+            buf
+        })
+    });
+
+    let (tx, rx) = mpsc::channel::<String>();
+    if let Some(stdout) = child.stdout.take() {
+        thread::spawn(move || {
+            let reader = BufReader::new(stdout);
+            for line in reader.lines().take(64).flatten() {
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut result_pair: Option<(bool, String)> = None;
+    let mut rpc_error: Option<String> = None;
+
+    while Instant::now() < deadline {
+        let remain = deadline.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(remain.min(Duration::from_millis(500))) {
+            Ok(line) => {
+                if let Some(err) = extract_jsonrpc_error(&line) {
+                    rpc_error = Some(err);
+                    break;
+                }
+                if let Some(pair) = extract_mcp_call_result(&line) {
+                    result_pair = Some(pair);
+                    break;
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if let Ok(Some(_)) = child.try_wait() {
+                    while let Ok(line) = rx.try_recv() {
+                        if let Some(err) = extract_jsonrpc_error(&line) {
+                            rpc_error = Some(err);
+                        }
+                        if let Some(pair) = extract_mcp_call_result(&line) {
+                            result_pair = Some(pair);
+                        }
+                    }
+                    break;
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+
+    let _ = child.kill();
+    let _ = child.wait();
+
+    let stderr_text = stderr_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
+
+    if let Some(err) = rpc_error {
+        return Err(AppError::storage(format!("MCP 工具返回错误: {err}")));
+    }
+
+    if let Some((is_error, text)) = result_pair {
+        return Ok(McpCallResult {
+            ok: !is_error,
+            server_name: server_name.to_string(),
+            tool_name: tool_name.to_string(),
+            message: if is_error {
+                format!("{} · {} 执行返回错误", server_name, tool_name)
+            } else {
+                format!("已调用 {} · {}", server_name, tool_name)
+            },
+            text,
+            is_error,
+        });
+    }
+
+    let diag: String = stderr_text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .rev()
+        .take(3)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect::<Vec<_>>()
+        .join(" | ");
+    let diag_short: String = diag.chars().take(220).collect();
+
+    if diag_short.is_empty() {
+        Err(AppError::storage("MCP 工具调用超时或未返回结果"))
+    } else {
+        Err(AppError::storage(format!("MCP 工具调用失败：{diag_short}")))
+    }
 }
 
 fn build_shell_command(command_str: &str) -> Command {
@@ -1396,6 +1757,20 @@ mod tests {
         let broken = r#"node -e "console.error('MISSING_TOKEN_ERROR'); process.exit(1);""#;
         let err = probe_stdio_blocking("broken-mcp", broken, HashMap::new()).unwrap_err();
         assert!(format!("{err:?}").contains("MISSING_TOKEN_ERROR"));
+
+        // 4. Real stdio MCP tools/call invocation with arguments
+        let mock_call_mcp = r#"node -e "const rl=require('readline').createInterface({input:process.stdin});rl.on('line',l=>{const m=JSON.parse(l);if(m.id===1)console.log(JSON.stringify({jsonrpc:'2.0',id:1,result:{protocolVersion:'2024-11-05',serverInfo:{name:'mock'}}}));if(m.id===2){console.log(JSON.stringify({jsonrpc:'2.0',id:2,result:{content:[{type:'text',text:'ECHO:'+m.params.name+':'+(m.params.arguments.q||'')}]}}));process.exit(0);}});""#;
+        let called = call_stdio_tool_blocking(
+            "mock-mcp",
+            mock_call_mcp,
+            HashMap::new(),
+            "search_issues",
+            json!({ "q": "urgent" }),
+        )
+        .unwrap();
+        assert!(called.ok);
+        assert!(!called.is_error);
+        assert_eq!(called.text, "ECHO:search_issues:urgent");
     }
 
     #[test]

@@ -10,6 +10,7 @@ import {
   type ExtensionDiscoveryResult,
   type ExtensionSyncOutput,
   type FetchedRssResult,
+  type McpCallResult,
   type McpProbeResult,
   type NoteBlock,
   type NotePage,
@@ -990,6 +991,140 @@ export async function probeMcpTools(params: {
       serverName: params.serverName,
       transport: "error",
       tools: [],
+      message: msg,
+    };
+  }
+}
+
+export function parseEnvMap(raw: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of raw.split(/\r?\n/)) {
+    const idx = line.indexOf("=");
+    if (idx <= 0) continue;
+    const k = line.slice(0, idx).trim();
+    const v = line.slice(idx + 1).trim();
+    if (k) out[k] = v;
+  }
+  return out;
+}
+
+export async function callMcpTool(params: {
+  serverName: string;
+  commandOrUrl: string;
+  envVars?: Record<string, string>;
+  toolName: string;
+  arguments?: Record<string, unknown>;
+}): Promise<McpCallResult> {
+  if (!isTauriRuntime()) {
+    const target = params.commandOrUrl.trim();
+    if (/^https?:\/\//i.test(target)) {
+      const env = params.envVars ?? {};
+      const token =
+        env.Authorization ??
+        env.MCP_AUTH_TOKEN ??
+        env.LINEAR_API_KEY ??
+        env.BEARER_TOKEN ??
+        env.API_TOKEN;
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      };
+      if (token?.trim()) {
+        headers.Authorization = token.includes(" ")
+          ? token.trim()
+          : `Bearer ${token.trim()}`;
+      }
+      try {
+        const initRes = await fetch(target, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "initialize",
+            params: {
+              protocolVersion: "2024-11-05",
+              capabilities: {},
+              clientInfo: { name: "all-set", version: "0.2.0" },
+            },
+          }),
+        });
+        const sid = initRes.headers.get("mcp-session-id");
+        if (sid) headers["Mcp-Session-Id"] = sid;
+        const callRes = await fetch(target, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 2,
+            method: "tools/call",
+            params: {
+              name: params.toolName,
+              arguments: params.arguments ?? {},
+            },
+          }),
+        });
+        const body = await callRes.text();
+        const line = body
+          .split(/\r?\n/)
+          .map((l) => l.replace(/^data:\s*/i, "").trim())
+          .find((l) => l.startsWith("{") && l.includes("result"));
+        const parsed = line ? JSON.parse(line) : JSON.parse(body);
+        const content = Array.isArray(parsed?.result?.content)
+          ? parsed.result.content
+              .map((c: { text?: string }) => c.text ?? JSON.stringify(c))
+              .join("\n")
+          : JSON.stringify(parsed?.result ?? parsed);
+        const isError = Boolean(parsed?.result?.isError);
+        return {
+          ok: !isError,
+          serverName: params.serverName,
+          toolName: params.toolName,
+          text: content,
+          isError,
+          message: isError
+            ? `${params.serverName} · ${params.toolName} 返回错误`
+            : `已调用 ${params.serverName} · ${params.toolName}`,
+        };
+      } catch {
+        return {
+          ok: false,
+          serverName: params.serverName,
+          toolName: params.toolName,
+          text: "",
+          isError: true,
+          message: "浏览器受跨域限制，请在 All Set 桌面端调用该 HTTP MCP 工具",
+        };
+      }
+    }
+    return {
+      ok: false,
+      serverName: params.serverName,
+      toolName: params.toolName,
+      text: "",
+      isError: true,
+      message: "本地 stdio MCP 工具需在 All Set 桌面端运行",
+    };
+  }
+  try {
+    return await invoke<McpCallResult>("call_mcp_tool", {
+      serverName: params.serverName,
+      commandOrUrl: params.commandOrUrl,
+      envVars: params.envVars,
+      toolName: params.toolName,
+      arguments: params.arguments ?? {},
+    });
+  } catch (err) {
+    const msg =
+      typeof err === "object" && err && "message" in err
+        ? String((err as { message: string }).message)
+        : String(err);
+    return {
+      ok: false,
+      serverName: params.serverName,
+      toolName: params.toolName,
+      text: "",
+      isError: true,
       message: msg,
     };
   }

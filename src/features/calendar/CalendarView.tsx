@@ -1579,8 +1579,30 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
                                 {pe.heightPx >= 56 &&
                                   !isNarrow &&
                                   (ev.linkedTaskIds.length > 0 ||
-                                    ev.linkedNoteIds.length > 0) && (
-                                    <div className="mt-1 flex items-center gap-1 text-[10px]">
+                                    ev.linkedNoteIds.length > 0 ||
+                                    Boolean(ev.external)) && (
+                                    <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px]">
+                                      {ev.external && (
+                                        <a
+                                          href={ev.external.url || "#"}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (!ev.external?.url) e.preventDefault();
+                                          }}
+                                          className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-medium transition hover:opacity-80"
+                                          style={{
+                                            backgroundColor: "var(--as-surface)",
+                                            color: st.dot,
+                                          }}
+                                        >
+                                          <span>
+                                            {ev.external.label ?? ev.external.provider}
+                                          </span>
+                                          {ev.external.url && <span>↗</span>}
+                                        </a>
+                                      )}
                                       {ev.linkedTaskIds.length > 0 && (
                                         <button
                                           type="button"

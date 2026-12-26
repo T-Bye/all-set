@@ -12,10 +12,16 @@ import {
   FileText,
   ListTodo,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   X,
 } from "lucide-react";
+import {
+  getLocalSecrets,
+  parseEnvMap,
+  runCliSkillSync,
+} from "@shared/api/tauriBridge";
 import { SelectMenu } from "@shared/components/SelectMenu";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { Priority, TaskItem, TaskStatus } from "@shared/types/workspace";
@@ -52,6 +58,53 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
+  const [syncingExt, setSyncingExt] = useState(false);
+  const [extNotice, setExtNotice] = useState<string | null>(null);
+
+  const enabledCliSkills = useMemo(
+    () =>
+      (store.settings.mcpServers ?? []).filter(
+        (m) => m.enabled && (m.kind ?? "mcp") === "cli_skill" && m.command.trim()
+      ),
+    [store.settings.mcpServers]
+  );
+
+  const handleSyncExternalTools = async () => {
+    if (syncingExt || enabledCliSkills.length === 0) return;
+    setSyncingExt(true);
+    let totalItems = 0;
+    let lastErr = "";
+    try {
+      const secrets = await getLocalSecrets();
+      for (const srv of enabledCliSkills) {
+        const res = await runCliSkillSync({
+          provider: srv.name,
+          command: srv.command,
+          envVars: parseEnvMap(secrets[`ext_env:${srv.id}`] ?? ""),
+        });
+        if (res.ok) {
+          store.mergeExternalEntities({
+            tasks: res.tasks,
+            events: res.events,
+            notes: res.notes,
+          });
+          totalItems += res.tasks.length + res.events.length + res.notes.length;
+        } else {
+          lastErr = res.message;
+        }
+      }
+      setExtNotice(
+        totalItems > 0
+          ? isZh
+            ? `已同步 ${totalItems} 条外部事项`
+            : `Synced ${totalItems} items`
+          : lastErr || (isZh ? "同步完成" : "Synced")
+      );
+      window.setTimeout(() => setExtNotice(null), 3000);
+    } finally {
+      setSyncingExt(false);
+    }
+  };
 
   const allTags = useMemo(() => {
     const set = new Set<string>();
@@ -470,42 +523,71 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
             )}
           </div>
 
-          {/* 一键切换：隐藏已完成 / 显示全部 */}
-          <button
-            type="button"
-            data-testid="tasks-toggle-completed"
-            onClick={() => setHideCompleted((v) => !v)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition"
-            style={
-              hideCompleted
-                ? {
-                    backgroundColor: "var(--as-accent-soft)",
-                    borderColor: "var(--as-accent-border)",
-                    color: "var(--as-accent)",
-                  }
-                : {
-                    backgroundColor: "transparent",
-                    borderColor: "var(--as-hairline)",
-                    color: "var(--as-ink-secondary)",
-                  }
-            }
-          >
-            {hideCompleted ? (
-              <>
-                <Eye className="h-3.5 w-3.5" />
-                <span>
-                  {isZh
-                    ? `显示全部${completedCount > 0 ? ` (${completedCount})` : ""}`
-                    : `Show All${completedCount > 0 ? ` (${completedCount})` : ""}`}
-                </span>
-              </>
-            ) : (
-              <>
-                <EyeOff className="h-3.5 w-3.5" />
-                <span>{isZh ? "隐藏已完成" : "Hide Done"}</span>
-              </>
+          <div className="flex shrink-0 items-center gap-2">
+            {extNotice && (
+              <span
+                className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                style={{
+                  backgroundColor: "var(--as-accent-soft)",
+                  color: "var(--as-accent)",
+                }}
+              >
+                {extNotice}
+              </span>
             )}
-          </button>
+            {enabledCliSkills.length > 0 && (
+              <button
+                type="button"
+                data-testid="tasks-sync-ext-btn"
+                disabled={syncingExt}
+                onClick={() => void handleSyncExternalTools()}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition hover:border-[var(--as-accent)] disabled:opacity-50"
+                style={{
+                  borderColor: "var(--as-hairline)",
+                  color: "var(--as-ink-secondary)",
+                }}
+              >
+                <RefreshCw className={`h-3 w-3 ${syncingExt ? "animate-spin" : ""}`} />
+                <span>{isZh ? "同步外部工具" : "Sync Tools"}</span>
+              </button>
+            )}
+            {/* 一键切换：隐藏已完成 / 显示全部 */}
+            <button
+              type="button"
+              data-testid="tasks-toggle-completed"
+              onClick={() => setHideCompleted((v) => !v)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition"
+              style={
+                hideCompleted
+                  ? {
+                      backgroundColor: "var(--as-accent-soft)",
+                      borderColor: "var(--as-accent-border)",
+                      color: "var(--as-accent)",
+                    }
+                  : {
+                      backgroundColor: "transparent",
+                      borderColor: "var(--as-hairline)",
+                      color: "var(--as-ink-secondary)",
+                    }
+              }
+            >
+              {hideCompleted ? (
+                <>
+                  <Eye className="h-3.5 w-3.5" />
+                  <span>
+                    {isZh
+                      ? `显示全部${completedCount > 0 ? ` (${completedCount})` : ""}`
+                      : `Show All${completedCount > 0 ? ` (${completedCount})` : ""}`}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <EyeOff className="h-3.5 w-3.5" />
+                  <span>{isZh ? "隐藏已完成" : "Hide Done"}</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
 
