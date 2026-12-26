@@ -351,10 +351,17 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
     if (!container) return;
     const now = new Date();
     const currentMin = now.getHours() * 60 + now.getMinutes();
-    const targetMin =
-      currentMin >= 7 * 60 + 30 && currentMin <= 21 * 60 + 30
-        ? Math.max(START_HOUR * 60, currentMin - 90)
-        : 8 * 60; // frames 08:30 comfortably near top
+    const todayEvs = workspace.events.filter((e) => e.date === today);
+    const earliestEvMin =
+      todayEvs.length > 0
+        ? Math.min(...todayEvs.map((e) => parseMinutes(e.startTime)))
+        : 9 * 60;
+    // Keep morning events visible without clipping while still framing current time
+    const preferredTop =
+      currentMin <= 16 * 60
+        ? Math.min(earliestEvMin - 60, 8 * 60 + 30)
+        : Math.max(START_HOUR * 60, currentMin - 180);
+    const targetMin = Math.max(START_HOUR * 60, preferredTop);
     const top = Math.max(0, ((targetMin - START_HOUR * 60) / 60) * HOUR_HEIGHT);
     if (typeof container.scrollTo === "function") {
       container.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
@@ -1552,8 +1559,12 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
                                 className="group absolute z-10 flex cursor-grab flex-col justify-between overflow-hidden rounded-[9px] px-2 py-1 text-[11.5px] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:z-20 hover:brightness-[0.98] active:cursor-grabbing"
                               >
                                 <div className="min-w-0">
-                                  <div className="flex items-center justify-between gap-1">
-                                    <span className="truncate font-semibold leading-tight">
+                                  <div className="flex items-start justify-between gap-1">
+                                    <span
+                                      className={`font-semibold leading-snug ${
+                                        pe.heightPx >= 52 ? "line-clamp-2" : "truncate"
+                                      }`}
+                                    >
                                       {ev.title}
                                     </span>
                                     {ev.meetingUrl && !isNarrow && (

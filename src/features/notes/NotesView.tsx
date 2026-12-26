@@ -914,7 +914,7 @@ export function NotesView({
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                   {/* 轻量一键文件夹切换胶囊 */}
                   <div
-                    className="flex min-w-0 items-center gap-1 overflow-x-auto py-0.5 text-xs"
+                    className="flex min-w-0 flex-wrap items-center gap-1 py-0.5 text-xs"
                     role="group"
                     aria-label={isZh ? "切换笔记文件夹" : "Move note to folder"}
                   >

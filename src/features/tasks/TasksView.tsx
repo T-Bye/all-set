@@ -416,7 +416,7 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
           className="flex flex-wrap items-center justify-between gap-2.5 border-t pt-3"
           style={{ borderColor: "var(--as-hairline)" }}
         >
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-x-auto pb-0.5">
             {/* 优先级分段胶囊：全部 | 高 | 中 | 低 */}
             <div
               className="inline-flex shrink-0 items-center rounded-xl p-0.5"
@@ -777,7 +777,7 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
                       setDragTaskId(null);
                     }
                   }}
-                  className="as-card flex min-h-[460px] flex-col rounded-2xl p-4"
+                  className="as-card flex min-h-[260px] flex-col rounded-2xl p-4"
                 >
                   <div className="mb-3 flex items-center justify-between">
                     <div className="flex items-center gap-2">

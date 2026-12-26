@@ -871,8 +871,9 @@ export function SettingsView({ store, onTriggerTestReminder }: SettingsViewProps
                   : "5 curated palettes crafted for both light & dark modes"}
               </span>
             </div>
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {COLOR_PALETTES.map((pal) => {
+                const isHero = pal.id === "crimson";
                 const active = (settings.palette ?? "crimson") === pal.id;
                 const swatches =
                   settings.theme === "dark" ? pal.swatchesDark : pal.swatchesLight;
@@ -895,7 +896,9 @@ export function SettingsView({ store, onTriggerTestReminder }: SettingsViewProps
                             backgroundColor: "var(--as-surface)",
                           }
                     }
-                    className="group relative flex flex-col justify-between gap-3 rounded-2xl border p-3.5 text-left transition duration-150 hover:border-[var(--as-border-strong)]"
+                    className={`group relative flex flex-col justify-between gap-3 rounded-2xl border p-3.5 text-left transition duration-150 hover:border-[var(--as-border-strong)] ${
+                      isHero ? "sm:col-span-2" : ""
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -903,6 +906,17 @@ export function SettingsView({ store, onTriggerTestReminder }: SettingsViewProps
                           <span className="truncate text-[13px] font-semibold tracking-tight">
                             {isZh ? pal.nameZh : pal.nameEn}
                           </span>
+                          {isHero && (
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                              style={{
+                                backgroundColor: "var(--as-accent-soft)",
+                                color: "var(--as-accent)",
+                              }}
+                            >
+                              {isZh ? "推荐默认" : "Default"}
+                            </span>
+                          )}
                           {active && (
                             <span
                               className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
@@ -1539,7 +1553,8 @@ export function SettingsView({ store, onTriggerTestReminder }: SettingsViewProps
                           </div>
                         )}
                         <div
-                          className="mt-0.5 truncate font-mono text-[11px]"
+                          title={srv.command || undefined}
+                          className="mt-0.5 max-w-full truncate font-mono text-[11px]"
                           style={{ color: "var(--as-ink-muted)" }}
                         >
                           {srv.command || (isZh ? "未填命令" : "No command")}

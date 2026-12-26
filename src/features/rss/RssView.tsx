@@ -387,10 +387,15 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{f.title}</div>
                   <div
-                    className="truncate text-[10px]"
+                    className="truncate text-[10.5px]"
                     style={{ color: "var(--as-ink-muted)" }}
                   >
-                    {f.category} · {f.items.length} {isZh ? "篇" : "items"}
+                    {f.category} ·{" "}
+                    {f.items.length > 0
+                      ? `${f.items.length} ${isZh ? "篇" : "items"}`
+                      : isZh
+                        ? "待刷新"
+                        : "Ready"}
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
@@ -554,10 +559,45 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
         <div className="flex-1 space-y-3 overflow-y-auto pr-1">
           {articles.length === 0 ? (
             <div
-              className="py-16 text-center text-xs"
+              className="flex flex-col items-center justify-center gap-3 py-16 text-center text-xs"
               style={{ color: "var(--as-ink-muted)" }}
             >
-              {isZh ? "暂无符合条件的订阅文章" : "No articles match your filter"}
+              <span>
+                {searchQuery.trim()
+                  ? isZh
+                    ? "没有找到匹配的文章"
+                    : "No articles match your search"
+                  : isZh
+                    ? "还没有拉取文章，点击下方刷新即可获取最新内容"
+                    : "No articles loaded yet"}
+              </span>
+              {!searchQuery.trim() && (
+                <button
+                  type="button"
+                  disabled={refreshingAll || refreshingId !== null}
+                  onClick={() =>
+                    selectedFeedId === "all"
+                      ? void handleRefreshAll()
+                      : void handleRefresh(selectedFeedId)
+                  }
+                  className="as-btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${
+                      refreshingAll || refreshingId !== null ? "animate-spin" : ""
+                    }`}
+                  />
+                  <span>
+                    {selectedFeedId === "all"
+                      ? isZh
+                        ? "全部刷新"
+                        : "Refresh All"
+                      : isZh
+                        ? "立即刷新该源"
+                        : "Refresh Feed"}
+                  </span>
+                </button>
+              )}
             </div>
           ) : (
             articles.map(({ feedId, feedTitle, article }) => {

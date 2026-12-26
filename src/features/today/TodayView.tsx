@@ -424,35 +424,46 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
               placeholder={t("newTaskPlaceholder")}
               className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--as-ink-muted)]"
             />
-            <div className="flex items-center gap-1" title={isZh ? "优先级" : "Priority"}>
+            <div
+              className="inline-flex shrink-0 items-center rounded-lg p-0.5"
+              style={{
+                backgroundColor: "var(--as-surface-subtle)",
+                border: "1px solid var(--as-hairline)",
+              }}
+              role="group"
+              aria-label={isZh ? "优先级" : "Priority"}
+            >
               {(
                 [
                   { id: "high", color: "var(--as-warm)", label: t("priorityHigh") },
                   { id: "medium", color: "var(--as-ochre)", label: t("priorityMedium") },
                   { id: "low", color: "var(--as-ink-muted)", label: t("priorityLow") },
                 ] as { id: Priority; color: string; label: string }[]
-              ).map((dot) => {
-                const active = quickPriority === dot.id;
+              ).map((opt) => {
+                const active = quickPriority === opt.id;
                 return (
                   <button
-                    key={dot.id}
+                    key={opt.id}
                     type="button"
-                    onClick={() => setQuickPriority(dot.id)}
-                    title={dot.label}
-                    className="flex h-5 w-5 items-center justify-center rounded-full transition"
-                    style={{
-                      backgroundColor: active
-                        ? "var(--as-nav-active-bg)"
-                        : "transparent",
-                    }}
+                    onClick={() => setQuickPriority(opt.id)}
+                    className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: "var(--as-surface)",
+                            color: opt.color,
+                          }
+                        : { color: "var(--as-ink-muted)" }
+                    }
                   >
                     <span
-                      className="h-2 w-2 rounded-full"
+                      className="h-1.5 w-1.5 rounded-full"
                       style={{
-                        backgroundColor: dot.color,
-                        opacity: active ? 1 : 0.35,
+                        backgroundColor: opt.color,
+                        opacity: active ? 1 : 0.45,
                       }}
                     />
+                    <span>{opt.label}</span>
                   </button>
                 );
               })}
@@ -984,27 +995,29 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
                         className="flex items-start gap-2 py-0.5"
                         style={{ color: "var(--as-ink-secondary)" }}
                       >
-                        {b.blockType === "todo" ? (
-                          <span
-                            className="mt-1 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] border"
-                            style={
-                              b.checked
-                                ? {
-                                    backgroundColor: "var(--as-accent)",
-                                    borderColor: "var(--as-accent)",
-                                    color: "var(--as-accent-fg)",
-                                  }
-                                : { borderColor: "var(--as-border-strong)" }
-                            }
-                          >
-                            {b.checked && <Check className="h-2.5 w-2.5" strokeWidth={2.5} />}
-                          </span>
-                        ) : (
-                          <span
-                            className="mt-2 h-1 w-1 shrink-0 rounded-full"
-                            style={{ backgroundColor: "var(--as-ink-muted)" }}
-                          />
-                        )}
+                        <span className="mt-1 flex h-4 w-4 shrink-0 items-center justify-center">
+                          {b.blockType === "todo" ? (
+                            <span
+                              className="flex h-3.5 w-3.5 items-center justify-center rounded-[4px] border"
+                              style={
+                                b.checked
+                                  ? {
+                                      backgroundColor: "var(--as-accent)",
+                                      borderColor: "var(--as-accent)",
+                                      color: "var(--as-accent-fg)",
+                                    }
+                                  : { borderColor: "var(--as-border-strong)" }
+                              }
+                            >
+                              {b.checked && <Check className="h-2.5 w-2.5" strokeWidth={2.5} />}
+                            </span>
+                          ) : (
+                            <span
+                              className="h-1.5 w-1.5 rounded-full"
+                              style={{ backgroundColor: "var(--as-ink-muted)" }}
+                            />
+                          )}
+                        </span>
                         <span
                           className={`line-clamp-2 ${
                             b.blockType === "todo" && b.checked
