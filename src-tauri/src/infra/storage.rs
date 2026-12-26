@@ -245,6 +245,7 @@ mod tests {
                 priority: "high".into(),
                 due_date: None,
                 scheduled_time: Some("10:00".into()),
+                repeat: Some("weekly".into()),
                 tags: vec!["test".into()],
                 subtasks: vec![],
                 linked_note_id: None,

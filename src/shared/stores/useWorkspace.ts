@@ -31,6 +31,7 @@ import {
   type NotePage,
   type Priority,
   type PromptSnippet,
+  type RepeatRule,
   type RssArticle,
   type RssFeed,
   type StorageStatus,
@@ -40,6 +41,7 @@ import {
   type WorkspaceSnapshot,
 } from "@shared/types/workspace";
 import { createId, getTodayISO } from "@shared/utils/date";
+import { computeNextRepeatDate } from "@shared/utils/recurrence";
 import { createTranslator } from "@shared/i18n";
 
 function normalizePalette(palette: unknown): ColorPalette {
@@ -136,6 +138,7 @@ export function useWorkspace() {
       status?: TaskStatus;
       dueDate?: string;
       scheduledTime?: string;
+      repeat?: RepeatRule;
       tags?: string[];
       description?: string;
       linkedNoteId?: string;
@@ -149,6 +152,7 @@ export function useWorkspace() {
         priority: payload.priority ?? "medium",
         dueDate: payload.dueDate ?? getTodayISO(),
         scheduledTime: payload.scheduledTime,
+        repeat: payload.repeat && payload.repeat !== "none" ? payload.repeat : undefined,
         tags: payload.tags ?? ["待办"],
         subtasks: [],
         linkedNoteId: payload.linkedNoteId,
@@ -164,19 +168,47 @@ export function useWorkspace() {
     (taskId: string, patch: Partial<TaskItem>) => {
       const now = Date.now();
       const dev = workspace.deviceId ?? getOrCreateDeviceId();
-      commit((prev) => ({
-        ...prev,
-        tasks: prev.tasks.map((t) => {
+      commit((prev) => {
+        let spawnedNext: TaskItem | null = null;
+        const nextTasks = prev.tasks.map((t) => {
           if (t.id !== taskId) return t;
+          const wasDone = t.completed;
           const next = { ...t, ...patch, updatedAt: now, deviceId: dev };
           if (patch.status !== undefined) {
             next.completed = patch.status === "done";
           } else if (patch.completed !== undefined) {
             next.status = patch.completed ? "done" : t.status === "done" ? "todo" : t.status;
           }
+          // When completing a repeating task, roll forward and spawn the next occurrence automatically
+          const repeatRule = next.repeat ?? "none";
+          if (!wasDone && next.completed && repeatRule !== "none") {
+            const baseDate = next.dueDate || getTodayISO();
+            const nextDue = computeNextRepeatDate(baseDate, repeatRule);
+            spawnedNext = {
+              ...next,
+              id: createId("t"),
+              status: "todo",
+              completed: false,
+              dueDate: nextDue,
+              subtasks: next.subtasks.map((st) => ({
+                ...st,
+                id: createId("st"),
+                completed: false,
+              })),
+              updatedAt: now + 1,
+              deletedAt: null,
+              deviceId: dev,
+            };
+            // Mark finished history copy as non-repeating so toggling it won't double-spawn
+            next.repeat = undefined;
+          }
           return next;
-        }),
-      }));
+        });
+        return {
+          ...prev,
+          tasks: spawnedNext ? [spawnedNext, ...nextTasks] : nextTasks,
+        };
+      });
     },
     [commit, workspace.deviceId]
   );

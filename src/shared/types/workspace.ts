@@ -2,6 +2,7 @@ export const CURRENT_SCHEMA_VERSION = 3;
 
 export type Priority = "high" | "medium" | "low";
 export type TaskStatus = "todo" | "in_progress" | "done";
+export type RepeatRule = "none" | "daily" | "weekdays" | "weekly" | "monthly";
 export type EventColor = "indigo" | "emerald" | "amber" | "rose";
 export type HabitColor = EventColor | "teal" | "sky" | "violet" | "coral";
 export type BlockType =
@@ -71,6 +72,7 @@ export interface TaskItem extends SyncMeta {
   priority: Priority;
   dueDate?: string;
   scheduledTime?: string;
+  repeat?: RepeatRule;
   tags: string[];
   subtasks: SubTask[];
   linkedNoteId?: string;
@@ -87,6 +89,7 @@ export interface CalendarEvent extends SyncMeta {
   meetingUrl?: string;
   /** undefined = follow global default; -1 or null = off; >= 0 = minutes before start */
   reminderMinutes?: number | null;
+  repeat?: RepeatRule;
   linkedTaskIds: string[];
   linkedNoteIds: string[];
   external?: ExternalRef;

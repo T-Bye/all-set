@@ -36,6 +36,8 @@ pub struct TaskItem {
     #[serde(default)]
     pub scheduled_time: Option<String>,
     #[serde(default)]
+    pub repeat: Option<String>,
+    #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]
     pub subtasks: Vec<SubTask>,
@@ -64,6 +66,8 @@ pub struct CalendarEvent {
     pub meeting_url: Option<String>,
     #[serde(default)]
     pub reminder_minutes: Option<i32>,
+    #[serde(default)]
+    pub repeat: Option<String>,
     #[serde(default)]
     pub linked_task_ids: Vec<String>,
     #[serde(default)]

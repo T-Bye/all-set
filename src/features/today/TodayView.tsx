@@ -9,7 +9,10 @@ import {
   EyeOff,
   FileText,
   Flame,
+  Play,
   Plus,
+  Repeat,
+  Timer,
 } from "lucide-react";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type {
@@ -20,11 +23,15 @@ import type {
   TaskItem,
 } from "@shared/types/workspace";
 import { computeStreak, getTodayISO } from "@shared/utils/date";
+import { eventOccursOnDate, formatRepeatLabel } from "@shared/utils/recurrence";
 
 interface TodayViewProps {
   store: WorkspaceStore;
   onNavigate: (tab: NavTab) => void;
   onOpenNote: (noteId: string) => void;
+  onStartFocus?: (task: TaskItem) => void;
+  activeFocusTaskId?: string;
+  todayFocusMinutes?: number;
 }
 
 function parseMinutes(hhmm: string): number {
@@ -79,7 +86,14 @@ type TimelineSegment =
   | { kind: "now"; id: string; minute: number }
   | { kind: "event"; id: string; event: CalendarEvent; isLive: boolean; isPast: boolean };
 
-export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
+export function TodayView({
+  store,
+  onNavigate,
+  onOpenNote,
+  onStartFocus,
+  activeFocusTaskId,
+  todayFocusMinutes = 0,
+}: TodayViewProps) {
   const { workspace, locale, t } = store;
   const isZh = locale === "zh-CN";
   const today = getTodayISO();
@@ -106,7 +120,7 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
   const todayEvents = useMemo(
     () =>
       workspace.events
-        .filter((ev) => ev.date === today)
+        .filter((ev) => eventOccursOnDate(ev, today))
         .sort((a, b) => a.startTime.localeCompare(b.startTime)),
     [workspace.events, today]
   );
@@ -348,6 +362,27 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
           >
             {doneHabits}/{totalHabits} {t("navHabits")}
           </button>
+
+          {todayFocusMinutes > 0 && (
+            <>
+              <span
+                className="h-3 w-px"
+                style={{ backgroundColor: "var(--as-hairline)" }}
+              />
+              <span
+                data-testid="today-focus-summary"
+                className="tabular-nums inline-flex items-center gap-1 font-medium"
+                style={{ color: "var(--as-accent)" }}
+              >
+                <Timer className="h-3 w-3" strokeWidth={1.8} />
+                <span>
+                  {isZh
+                    ? `专注 ${todayFocusMinutes}m`
+                    : `Focus ${todayFocusMinutes}m`}
+                </span>
+              </span>
+            </>
+          )}
         </div>
       </div>
 
@@ -555,36 +590,88 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
                       </span>
 
                       {!task.completed && (
-                        <button
-                          type="button"
-                          onClick={() => handleScheduleTask(task)}
-                          className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition ${
-                            justScheduled
-                              ? "opacity-100"
-                              : "opacity-0 group-hover:opacity-100"
-                          }`}
-                          style={{
-                            backgroundColor: justScheduled
-                              ? "var(--as-sage-soft)"
-                              : "var(--as-nav-active-bg)",
-                            color: justScheduled
-                              ? "var(--as-sage)"
-                              : "var(--as-ink-secondary)",
-                          }}
-                        >
-                          <CalendarPlus className="h-3 w-3" strokeWidth={1.7} />
-                          <span>
-                            {justScheduled ? t("scheduledDone") : t("scheduleToToday")}
-                          </span>
-                        </button>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {onStartFocus && (
+                            <button
+                              type="button"
+                              data-testid={`today-focus-btn-${task.id}`}
+                              onClick={() => onStartFocus(task)}
+                              title={isZh ? "专注此任务" : "Focus on task"}
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition ${
+                                activeFocusTaskId === task.id
+                                  ? "opacity-100"
+                                  : "opacity-0 group-hover:opacity-100"
+                              }`}
+                              style={{
+                                backgroundColor:
+                                  activeFocusTaskId === task.id
+                                    ? "var(--as-accent-soft)"
+                                    : "var(--as-nav-active-bg)",
+                                color:
+                                  activeFocusTaskId === task.id
+                                    ? "var(--as-accent)"
+                                    : "var(--as-ink-secondary)",
+                              }}
+                            >
+                              <Play className="h-3 w-3" strokeWidth={2} />
+                              <span>
+                                {activeFocusTaskId === task.id
+                                  ? isZh
+                                    ? "专注中"
+                                    : "Focusing"
+                                  : isZh
+                                    ? "专注"
+                                    : "Focus"}
+                              </span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleScheduleTask(task)}
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition ${
+                              justScheduled
+                                ? "opacity-100"
+                                : "opacity-0 group-hover:opacity-100"
+                            }`}
+                            style={{
+                              backgroundColor: justScheduled
+                                ? "var(--as-sage-soft)"
+                                : "var(--as-nav-active-bg)",
+                              color: justScheduled
+                                ? "var(--as-sage)"
+                                : "var(--as-ink-secondary)",
+                            }}
+                          >
+                            <CalendarPlus className="h-3 w-3" strokeWidth={1.7} />
+                            <span>
+                              {justScheduled ? t("scheduledDone") : t("scheduleToToday")}
+                            </span>
+                          </button>
+                        </div>
                       )}
                     </div>
 
-                    {(task.scheduledTime || task.subtasks.length > 0 || linkedNote || task.external) && (
+                    {(task.scheduledTime ||
+                      task.subtasks.length > 0 ||
+                      linkedNote ||
+                      task.external ||
+                      (task.repeat && task.repeat !== "none")) && (
                       <div
                         className="mt-1 flex flex-wrap items-center gap-2.5 text-[11.5px]"
                         style={{ color: "var(--as-ink-muted)" }}
                       >
+                        {task.repeat && task.repeat !== "none" && (
+                          <span
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.2 text-[10.5px] font-medium"
+                            style={{
+                              backgroundColor: "var(--as-surface-subtle)",
+                              color: "var(--as-ink-secondary)",
+                            }}
+                          >
+                            <Repeat className="h-2.5 w-2.5" strokeWidth={1.8} />
+                            <span>{formatRepeatLabel(task.repeat, locale)}</span>
+                          </span>
+                        )}
                         {task.external && (
                           <a
                             href={task.external.url || "#"}
@@ -808,6 +895,12 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
                             <span className="tabular-nums">
                               {formatDuration(durMin, isZh)}
                             </span>
+                            {ev.repeat && ev.repeat !== "none" && (
+                              <span className="inline-flex items-center gap-0.5 opacity-80">
+                                <Repeat className="h-2.5 w-2.5" strokeWidth={1.8} />
+                                <span>{formatRepeatLabel(ev.repeat, locale)}</span>
+                              </span>
+                            )}
                             {seg.isLive && (
                               <span
                                 className="rounded-full px-1.5 py-0.2 font-semibold"

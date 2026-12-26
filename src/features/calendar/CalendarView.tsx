@@ -15,6 +15,7 @@ import {
   Link2,
   ListTodo,
   Plus,
+  Repeat,
   Trash2,
   Upload,
   X,
@@ -26,6 +27,7 @@ import type {
   CalendarEvent,
   EventColor,
   NavTab,
+  RepeatRule,
   TaskItem,
 } from "@shared/types/workspace";
 import {
@@ -34,6 +36,13 @@ import {
   getTodayISO,
   getWeekDates,
 } from "@shared/utils/date";
+import {
+  eventOccursOnDate,
+  expandEventsForDates,
+  formatRepeatLabel,
+  REPEAT_OPTIONS,
+  type ExpandedCalendarEvent,
+} from "@shared/utils/recurrence";
 
 interface CalendarViewProps {
   store: WorkspaceStore;
@@ -164,7 +173,7 @@ function formatDurationLabel(mins: number, isZh: boolean): string {
 }
 
 interface PositionedEvent {
-  event: CalendarEvent;
+  event: ExpandedCalendarEvent;
   startMin: number;
   endMin: number;
   topPx: number;
@@ -179,7 +188,7 @@ interface PositionedEvent {
  * Groups overlapping events into clusters, assigns non-overlapping columns,
  * and lets events expand across free adjacent columns to maximize legibility.
  */
-function layoutDayEvents(events: CalendarEvent[]): PositionedEvent[] {
+function layoutDayEvents(events: ExpandedCalendarEvent[]): PositionedEvent[] {
   const rangeStart = START_HOUR * 60;
   const rangeEnd = END_HOUR * 60;
 
@@ -291,6 +300,7 @@ interface EventDraft {
   color: EventColor;
   meetingUrl: string;
   reminderMinutes?: number | null;
+  repeat: RepeatRule;
   linkedTaskIds: string[];
   linkedNoteIds: string[];
 }
@@ -351,7 +361,7 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
     if (!container) return;
     const now = new Date();
     const currentMin = now.getHours() * 60 + now.getMinutes();
-    const todayEvs = workspace.events.filter((e) => e.date === today);
+    const todayEvs = workspace.events.filter((e) => eventOccursOnDate(e, today));
     const earliestEvMin =
       todayEvs.length > 0
         ? Math.min(...todayEvs.map((e) => parseMinutes(e.startTime)))
@@ -524,17 +534,11 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
   );
 
   const eventsByDate = useMemo(() => {
-    const map = new Map<string, CalendarEvent[]>();
-    for (const ev of workspace.events) {
-      const list = map.get(ev.date) ?? [];
-      list.push(ev);
-      map.set(ev.date, list);
-    }
-    for (const [, list] of map) {
-      list.sort((a, b) => a.startTime.localeCompare(b.startTime));
-    }
-    return map;
-  }, [workspace.events]);
+    const uniqueDates = Array.from(
+      new Set([...visibleDates, ...miniMonthDates, today])
+    );
+    return expandEventsForDates(workspace.events, uniqueDates);
+  }, [workspace.events, visibleDates, miniMonthDates, today]);
 
   const positionedByDate = useMemo(() => {
     const map = new Map<string, PositionedEvent[]>();
@@ -591,25 +595,29 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
       color: "indigo",
       meetingUrl: "",
       reminderMinutes: undefined,
+      repeat: "none",
       linkedTaskIds: [],
       linkedNoteIds: [],
     });
   };
 
-  const openEdit = (ev: CalendarEvent) => {
+  const openEdit = (ev: CalendarEvent | ExpandedCalendarEvent) => {
+    const masterId = "sourceEventId" in ev ? ev.sourceEventId : ev.id;
+    const master = workspace.events.find((x) => x.id === masterId) ?? ev;
     setFormError(null);
     setLinksExpanded(false);
     setDraft({
-      id: ev.id,
-      title: ev.title,
-      date: ev.date,
-      startTime: ev.startTime,
-      endTime: ev.endTime,
-      color: ev.color,
-      meetingUrl: ev.meetingUrl ?? "",
-      reminderMinutes: ev.reminderMinutes,
-      linkedTaskIds: [...ev.linkedTaskIds],
-      linkedNoteIds: [...ev.linkedNoteIds],
+      id: master.id,
+      title: master.title,
+      date: master.date,
+      startTime: master.startTime,
+      endTime: master.endTime,
+      color: master.color,
+      meetingUrl: master.meetingUrl ?? "",
+      reminderMinutes: master.reminderMinutes,
+      repeat: master.repeat ?? "none",
+      linkedTaskIds: [...master.linkedTaskIds],
+      linkedNoteIds: [...master.linkedNoteIds],
     });
   };
 
@@ -660,6 +668,7 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
       color: draft.color,
       meetingUrl: draft.meetingUrl.trim() || undefined,
       reminderMinutes: draft.reminderMinutes,
+      repeat: draft.repeat !== "none" ? draft.repeat : undefined,
       linkedTaskIds: draft.linkedTaskIds,
       linkedNoteIds: draft.linkedNoteIds,
     };
@@ -1211,6 +1220,8 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
                       <div className="space-y-1">
                         {evs.slice(0, 3).map((ev) => {
                           const st = COLOR_STYLES[ev.color] ?? COLOR_STYLES.indigo;
+                          const masterEv =
+                            workspace.events.find((x) => x.id === ev.sourceEventId) ?? ev;
                           return (
                             <button
                               key={ev.id}
@@ -1221,9 +1232,9 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
                                 e.dataTransfer.effectAllowed = "move";
                                 e.dataTransfer.setData(
                                   "text/plain",
-                                  JSON.stringify({ kind: "event", id: ev.id })
+                                  JSON.stringify({ kind: "event", id: ev.sourceEventId })
                                 );
-                                setDragPayload({ kind: "event", event: ev });
+                                setDragPayload({ kind: "event", event: masterEv });
                               }}
                               onDragEnd={() => {
                                 setDragPayload(null);
@@ -1246,6 +1257,12 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
                                 {ev.startTime}
                               </span>
                               <span className="truncate">{ev.title}</span>
+                              {ev.repeat && ev.repeat !== "none" && (
+                                <Repeat
+                                  className="ml-auto h-2.5 w-2.5 shrink-0 opacity-70"
+                                  strokeWidth={1.8}
+                                />
+                              )}
                             </button>
                           );
                         })}
@@ -1523,6 +1540,8 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
                           {/* Non-overlapping Side-by-Side Event Cards */}
                           {positionedEvents.map((pe) => {
                             const ev = pe.event;
+                            const masterEv =
+                              workspace.events.find((x) => x.id === ev.sourceEventId) ?? ev;
                             const st = COLOR_STYLES[ev.color] ?? COLOR_STYLES.indigo;
                             const isCompact = pe.heightPx < 44;
                             const isNarrow = pe.colCount >= 3;
@@ -1535,9 +1554,9 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
                                   e.dataTransfer.effectAllowed = "move";
                                   e.dataTransfer.setData(
                                     "text/plain",
-                                    JSON.stringify({ kind: "event", id: ev.id })
+                                    JSON.stringify({ kind: "event", id: ev.sourceEventId })
                                   );
-                                  setDragPayload({ kind: "event", event: ev });
+                                  setDragPayload({ kind: "event", event: masterEv });
                                 }}
                                 onDragEnd={() => {
                                   setDragPayload(null);
@@ -1584,10 +1603,18 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
 
                                   {!isCompact && (
                                     <div
-                                      className="tabular-nums mt-0.5 truncate text-[10.5px] leading-tight"
+                                      className="tabular-nums mt-0.5 flex items-center gap-1 truncate text-[10.5px] leading-tight"
                                       style={{ color: "var(--as-ink-secondary)" }}
                                     >
-                                      {ev.startTime}–{ev.endTime}
+                                      <span>
+                                        {ev.startTime}–{ev.endTime}
+                                      </span>
+                                      {ev.repeat && ev.repeat !== "none" && (
+                                        <Repeat
+                                          className="h-2.5 w-2.5 shrink-0 opacity-75"
+                                          strokeWidth={1.8}
+                                        />
+                                      )}
                                     </div>
                                   )}
                                 </div>
@@ -1665,7 +1692,7 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
                                     e.stopPropagation();
                                     e.preventDefault();
                                     setResizing({
-                                      eventId: ev.id,
+                                      eventId: ev.sourceEventId,
                                       startY: e.clientY,
                                       startMin: pe.startMin,
                                       origEndMin: pe.endMin,
@@ -2028,6 +2055,41 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
                         className="rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition hover:border-[var(--as-border-strong)]"
                       >
                         {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {/* One-Click Repeat Recurrence Capsules */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Repeat
+                    className="mr-0.5 h-3.5 w-3.5"
+                    strokeWidth={1.7}
+                    style={{ color: "var(--as-ink-muted)" }}
+                  />
+                  {REPEAT_OPTIONS.map((rule) => {
+                    const active = draft.repeat === rule;
+                    return (
+                      <button
+                        key={rule}
+                        type="button"
+                        data-testid={`cal-repeat-${rule}`}
+                        onClick={() => setDraft({ ...draft, repeat: rule })}
+                        style={
+                          active
+                            ? {
+                                backgroundColor: "var(--as-accent-soft)",
+                                borderColor: "var(--as-accent-border)",
+                                color: "var(--as-accent)",
+                              }
+                            : {
+                                backgroundColor: "var(--as-surface-subtle)",
+                                borderColor: "transparent",
+                                color: "var(--as-ink-secondary)",
+                              }
+                        }
+                        className="rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition hover:border-[var(--as-border-strong)]"
+                      >
+                        {formatRepeatLabel(rule, locale)}
                       </button>
                     );
                   })}

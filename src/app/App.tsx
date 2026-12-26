@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowUpCircle, Moon, Plus, RotateCcw, Sparkles, Sun, X } from "lucide-react";
 import { Sidebar } from "@app/components/Sidebar";
 import { ReminderToastStack } from "@app/components/ReminderToastStack";
+import { FocusCompleteCard, FocusHeaderPill } from "@app/components/FocusControls";
 import { TodayView } from "@features/today/TodayView";
 import { CalendarView } from "@features/calendar/CalendarView";
 import { TasksView } from "@features/tasks/TasksView";
@@ -14,6 +15,7 @@ import { AiDrawer } from "@features/ai-assistant/AiDrawer";
 import { SettingsView } from "@features/settings/SettingsView";
 import { useWorkspace } from "@shared/stores/useWorkspace";
 import { useReminders } from "@shared/reminders/useReminders";
+import { useFocusTimer } from "@shared/focus/useFocusTimer";
 import {
   checkAppUpdate,
   getLocalSecrets,
@@ -40,6 +42,7 @@ const TAB_TITLE_KEYS: Record<NavTab, I18nKey> = {
 export default function App() {
   const store = useWorkspace();
   const reminders = useReminders(store);
+  const focus = useFocusTimer(store);
   const { t } = store;
   const [activeTab, setActiveTab] = useState<NavTab>("today");
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
@@ -178,6 +181,7 @@ export default function App() {
           </h2>
 
           <div className="flex items-center gap-2">
+            <FocusHeaderPill focus={focus} locale={store.locale} />
             {updateBanner && (
               <a
                 href={updateBanner.releaseUrl}
@@ -268,6 +272,11 @@ export default function App() {
                 store={store}
                 onNavigate={setActiveTab}
                 onOpenNote={handleOpenNote}
+                onStartFocus={(task) =>
+                  focus.startFocus({ taskId: task.id, taskTitle: task.title })
+                }
+                activeFocusTaskId={focus.session?.taskId}
+                todayFocusMinutes={focus.todayFocusMinutes}
               />
             )}
             {activeTab === "calendar" && (
@@ -278,7 +287,14 @@ export default function App() {
               />
             )}
             {activeTab === "tasks" && (
-              <TasksView store={store} onOpenNote={handleOpenNote} />
+              <TasksView
+                store={store}
+                onOpenNote={handleOpenNote}
+                onStartFocus={(task) =>
+                  focus.startFocus({ taskId: task.id, taskTitle: task.title })
+                }
+                activeFocusTaskId={focus.session?.taskId}
+              />
             )}
             {activeTab === "habits" && <HabitsView store={store} />}
             {activeTab === "notes" && (
@@ -310,6 +326,12 @@ export default function App() {
         onSnooze={reminders.snoozeReminder}
         onCompleteTask={(taskId) => store.updateTask(taskId, { completed: true })}
         onNavigate={setActiveTab}
+      />
+
+      <FocusCompleteCard
+        focus={focus}
+        locale={store.locale}
+        onCompleteTask={(taskId) => store.updateTask(taskId, { completed: true })}
       />
 
       <QuickLauncher

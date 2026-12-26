@@ -5,6 +5,11 @@ export function formatDateISO(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+export function parseDateISO(iso: string): Date {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
 export function getTodayISO(): string {
   return formatDateISO(new Date());
 }

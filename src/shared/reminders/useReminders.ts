@@ -3,6 +3,7 @@ import { DEFAULT_REMINDER_SETTINGS } from "@shared/api/seed";
 import { sendNativeNotification } from "@shared/api/tauriBridge";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import { createId, getTodayISO } from "@shared/utils/date";
+import { eventOccursOnDate } from "@shared/utils/recurrence";
 
 export type ReminderKind = "event" | "task" | "habit" | "test";
 
@@ -178,9 +179,9 @@ export function useReminders(store: WorkspaceStore) {
       const fired = loadFiredSet(today);
       let firedChanged = false;
 
-      // 2. Calendar event reminders
+      // 2. Calendar event reminders (including recurring occurrences on today)
       for (const ev of workspace.events) {
-        if (ev.date !== today) continue;
+        if (!eventOccursOnDate(ev, today)) continue;
         const startMin = parseMinutes(ev.startTime);
         if (startMin === null) continue;
         const leadMin =

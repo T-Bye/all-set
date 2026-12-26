@@ -12,8 +12,10 @@ import {
   EyeOff,
   FileText,
   ListTodo,
+  Play,
   Plus,
   RefreshCw,
+  Repeat,
   Search,
   Tag,
   Trash2,
@@ -33,15 +35,23 @@ import {
   getTodayISO,
   getWeekDates,
 } from "@shared/utils/date";
+import { formatRepeatLabel, REPEAT_OPTIONS } from "@shared/utils/recurrence";
 
 interface TasksViewProps {
   store: WorkspaceStore;
   onOpenNote: (noteId: string) => void;
+  onStartFocus?: (task: TaskItem) => void;
+  activeFocusTaskId?: string;
 }
 
 const STATUS_FLOW: TaskStatus[] = ["todo", "in_progress", "done"];
 
-export function TasksView({ store, onOpenNote }: TasksViewProps) {
+export function TasksView({
+  store,
+  onOpenNote,
+  onStartFocus,
+  activeFocusTaskId,
+}: TasksViewProps) {
   const { workspace, locale, t } = store;
   const isZh = locale === "zh-CN";
   const today = getTodayISO();
@@ -858,6 +868,18 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
                         {due.label}
                       </span>
                     )}
+                    {task.repeat && task.repeat !== "none" && (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+                        style={{
+                          backgroundColor: "var(--as-surface-subtle)",
+                          color: "var(--as-ink-secondary)",
+                        }}
+                      >
+                        <Repeat className="h-2.5 w-2.5" strokeWidth={1.8} />
+                        <span>{formatRepeatLabel(task.repeat, locale)}</span>
+                      </span>
+                    )}
                     {task.subtasks.length > 0 && (
                       <span
                         className="tabular-nums rounded-md px-2 py-0.5 text-[11px]"
@@ -901,6 +923,29 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
                       >
                         <FileText className="h-3 w-3" />
                         <span className="max-w-24 truncate">{linkedNote.title}</span>
+                      </button>
+                    )}
+                    {!task.completed && onStartFocus && (
+                      <button
+                        type="button"
+                        data-testid={`task-focus-btn-${task.id}`}
+                        title={isZh ? "专注此任务" : "Focus on task"}
+                        onClick={() => onStartFocus(task)}
+                        className={`rounded-lg p-1.5 transition ${
+                          activeFocusTaskId === task.id
+                            ? "opacity-100"
+                            : "as-btn-ghost opacity-75 group-hover:opacity-100"
+                        }`}
+                        style={
+                          activeFocusTaskId === task.id
+                            ? {
+                                backgroundColor: "var(--as-accent-soft)",
+                                color: "var(--as-accent)",
+                              }
+                            : undefined
+                        }
+                      >
+                        <Play className="h-3.5 w-3.5" strokeWidth={2} />
                       </button>
                     )}
                     <button
@@ -1001,6 +1046,18 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
                                   {due.label}
                                 </span>
                               )}
+                              {task.repeat && task.repeat !== "none" && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                                  style={{
+                                    backgroundColor: "var(--as-surface)",
+                                    color: "var(--as-ink-secondary)",
+                                  }}
+                                >
+                                  <Repeat className="h-2.5 w-2.5" />
+                                  <span>{formatRepeatLabel(task.repeat, locale)}</span>
+                                </span>
+                              )}
                               {task.subtasks.length > 0 && (
                                 <span
                                   className="tabular-nums"
@@ -1011,6 +1068,24 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
                               )}
                             </div>
                             <div className="flex items-center gap-1">
+                              {!task.completed && onStartFocus && (
+                                <button
+                                  type="button"
+                                  title={isZh ? "专注此任务" : "Focus on task"}
+                                  onClick={() => onStartFocus(task)}
+                                  className="as-btn-ghost rounded-md p-1"
+                                  style={
+                                    activeFocusTaskId === task.id
+                                      ? {
+                                          backgroundColor: "var(--as-accent-soft)",
+                                          color: "var(--as-accent)",
+                                        }
+                                      : undefined
+                                  }
+                                >
+                                  <Play className="h-3 w-3" />
+                                </button>
+                              )}
                               {col.status !== "todo" && (
                                 <button
                                   type="button"
@@ -1248,6 +1323,51 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
                     }
                     className="as-input ml-auto rounded-xl px-2.5 py-1.5 text-xs"
                   />
+                </div>
+              </div>
+
+              {/* 周期重复一键胶囊 */}
+              <div className="space-y-1.5">
+                <div
+                  className="flex items-center gap-1 text-[11px] font-medium"
+                  style={{ color: "var(--as-ink-muted)" }}
+                >
+                  <Repeat className="h-3 w-3" />
+                  <span>{isZh ? "重复周期" : "Repeat"}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {REPEAT_OPTIONS.map((rule) => {
+                    const currentRule = selectedTask.repeat ?? "none";
+                    const active = currentRule === rule;
+                    return (
+                      <button
+                        key={rule}
+                        type="button"
+                        data-testid={`task-repeat-${rule}`}
+                        onClick={() =>
+                          store.updateTask(selectedTask.id, {
+                            repeat: rule === "none" ? undefined : rule,
+                          })
+                        }
+                        className="rounded-full border px-2.5 py-1 text-xs font-medium transition"
+                        style={
+                          active
+                            ? {
+                                backgroundColor: "var(--as-accent-soft)",
+                                borderColor: "var(--as-accent-border)",
+                                color: "var(--as-accent)",
+                              }
+                            : {
+                                backgroundColor: "transparent",
+                                borderColor: "var(--as-hairline)",
+                                color: "var(--as-ink-secondary)",
+                              }
+                        }
+                      >
+                        {formatRepeatLabel(rule, locale)}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

@@ -1500,6 +1500,7 @@ pub fn parse_standard_skill_json(
                     .get("scheduledTime")
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string()),
+                repeat: None,
                 tags: item
                     .get("tags")
                     .and_then(|v| v.as_array())
@@ -1563,6 +1564,7 @@ pub fn parse_standard_skill_json(
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string()),
                 reminder_minutes: None,
+                repeat: None,
                 linked_task_ids: vec![],
                 linked_note_ids: vec![],
                 external: Some(ExternalRef {
