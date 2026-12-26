@@ -43,6 +43,7 @@ import {
 } from "@shared/api/tauriBridge";
 import { COLOR_PALETTES } from "@shared/theme/palettes";
 import { SelectMenu } from "@shared/components/SelectMenu";
+import { MoreMenu } from "@shared/components/MoreMenu";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type {
   DiscoveredPlugin,
@@ -71,6 +72,7 @@ export function SettingsView({ store }: SettingsViewProps) {
   const [extKind, setExtKind] = useState<ExtensionKind>("mcp");
   const [extPerm, setExtPerm] = useState<ExtensionPermission>("readonly");
   const [extDesc, setExtDesc] = useState("");
+  const [showAddExt, setShowAddExt] = useState(false);
   const [pluginsDir, setPluginsDir] = useState("");
   const [diskPlugins, setDiskPlugins] = useState<DiscoveredPlugin[]>([]);
   const [runningExtId, setRunningExtId] = useState<string | null>(null);
@@ -896,13 +898,31 @@ export function SettingsView({ store }: SettingsViewProps) {
                 />
                 <button
                   type="button"
-                  data-testid="ext-import-btn"
-                  onClick={() => skillImportRef.current?.click()}
-                  className="as-btn-ghost flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium"
+                  data-testid="ext-toggle-add-btn"
+                  onClick={() => setShowAddExt((v) => !v)}
+                  className="as-btn-primary flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium"
                 >
-                  <Upload className="h-3 w-3" />
-                  <span>{isZh ? "导入 SKILL / JSON" : "Import SKILL / JSON"}</span>
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{isZh ? "添加扩展" : "Add Extension"}</span>
                 </button>
+                <MoreMenu
+                  testId="ext-more-menu"
+                  title={isZh ? "更多操作" : "More"}
+                  items={[
+                    {
+                      id: "import-skill",
+                      label: isZh ? "导入 SKILL.md / JSON" : "Import SKILL / JSON",
+                      icon: Upload,
+                      onClick: () => skillImportRef.current?.click(),
+                    },
+                    {
+                      id: "rescan-plugins",
+                      label: isZh ? "重新扫描本地插件目录" : "Rescan plugins/",
+                      icon: RefreshCw,
+                      onClick: () => void refreshDiskPlugins(),
+                    },
+                  ]}
+                />
               </div>
             </div>
 
@@ -1081,160 +1101,165 @@ export function SettingsView({ store }: SettingsViewProps) {
               )}
             </div>
 
-            {/* 新增白名单扩展表单 */}
-            <div className="mt-3 space-y-2">
-              <div className="flex flex-wrap gap-2">
-                <SelectMenu<ExtensionKind>
-                  value={extKind}
-                  onChange={setExtKind}
-                  options={[
-                    { value: "mcp", label: "MCP" },
-                    { value: "cli_skill", label: "CLI Skill" },
-                  ]}
-                />
-                <input
-                  data-testid="ext-name-input"
-                  value={mcpName}
-                  onChange={(e) => setMcpName(e.target.value)}
-                  placeholder={isZh ? "名称（如 jira / feishu）" : "Name (e.g. jira)"}
-                  className="as-input w-40 rounded-xl px-3 py-1.5 text-xs"
-                />
-                <SelectMenu<ExtensionPermission>
-                  value={extPerm}
-                  onChange={setExtPerm}
-                  options={[
-                    { value: "readonly", label: isZh ? "仅只读" : "Read-only", dotColor: "var(--as-sage)" },
-                    { value: "ask_write", label: isZh ? "写入前确认" : "Ask on write", dotColor: "var(--as-warm)" },
-                  ]}
-                />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  data-testid="ext-cmd-input"
-                  value={mcpCmd}
-                  onChange={(e) => setMcpCmd(e.target.value)}
-                  placeholder={
-                    extKind === "mcp"
-                      ? isZh
-                        ? "MCP 启动命令或 HTTP 地址 (npx ... / https://...)"
-                        : "MCP command or HTTP URL"
-                      : isZh
-                        ? "CLI 命令（标准输出 {tasks, events, notes} JSON）"
-                        : "CLI command returning {tasks, events, notes} JSON"
-                  }
-                  className="as-input flex-1 rounded-xl px-3 py-1.5 font-mono text-xs"
-                />
-                <button
-                  type="button"
-                  data-testid="ext-add-btn"
-                  onClick={handleAddMcp}
-                  className="as-btn-primary flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-medium"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>{t("add")}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* 本地标准插件包目录（plugins/<name>/） */}
-            <div
-              className="mt-4 border-t pt-3.5"
-              style={{ borderColor: "var(--as-hairline)" }}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-1.5 font-medium">
-                  <FolderOpen
-                    className="h-3.5 w-3.5"
-                    style={{ color: "var(--as-ink-muted)" }}
-                  />
-                  <span>
-                    {isZh ? "本地插件包目录 (plugins/)" : "Local Plugin Bundles"}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {extensionTemplates.map((tpl) => (
+            {/* 按需展开：自定义扩展表单 + 常用模板库 + 本地插件目录 */}
+            {showAddExt && (
+              <div
+                className="mt-4 space-y-4 rounded-xl border p-4"
+                style={{
+                  borderColor: "var(--as-hairline)",
+                  backgroundColor: "var(--as-surface-subtle)",
+                }}
+              >
+                <div className="space-y-2">
+                  <div className="text-[11px] font-semibold" style={{ color: "var(--as-ink-secondary)" }}>
+                    {isZh ? "手动接入 MCP 或 CLI Skill" : "Add Custom MCP / CLI Skill"}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <SelectMenu<ExtensionKind>
+                      value={extKind}
+                      onChange={setExtKind}
+                      options={[
+                        { value: "mcp", label: "MCP" },
+                        { value: "cli_skill", label: "CLI Skill" },
+                      ]}
+                    />
+                    <input
+                      data-testid="ext-name-input"
+                      value={mcpName}
+                      onChange={(e) => setMcpName(e.target.value)}
+                      placeholder={isZh ? "名称（如 jira / feishu）" : "Name (e.g. jira)"}
+                      className="as-input w-40 rounded-xl px-3 py-1.5 text-xs"
+                    />
+                    <SelectMenu<ExtensionPermission>
+                      value={extPerm}
+                      onChange={setExtPerm}
+                      options={[
+                        { value: "readonly", label: isZh ? "仅只读" : "Read-only", dotColor: "var(--as-sage)" },
+                        { value: "ask_write", label: isZh ? "写入前确认" : "Ask on write", dotColor: "var(--as-warm)" },
+                      ]}
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      data-testid="ext-cmd-input"
+                      value={mcpCmd}
+                      onChange={(e) => setMcpCmd(e.target.value)}
+                      placeholder={
+                        extKind === "mcp"
+                          ? isZh
+                            ? "MCP 启动命令或 HTTP 地址 (npx ... / https://...)"
+                            : "MCP command or HTTP URL"
+                          : isZh
+                            ? "CLI 命令（标准输出 {tasks, events, notes} JSON）"
+                            : "CLI command returning {tasks, events, notes} JSON"
+                      }
+                      className="as-input flex-1 rounded-xl px-3 py-1.5 font-mono text-xs"
+                    />
                     <button
-                      key={tpl.id}
                       type="button"
-                      data-testid={`ext-tpl-${tpl.id}`}
-                      onClick={() => void handleScaffoldTemplate(tpl.id)}
-                      className="as-btn-ghost rounded-lg px-2 py-1 text-[11px]"
+                      data-testid="ext-add-btn"
+                      onClick={handleAddMcp}
+                      className="as-btn-primary flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-medium"
                     >
-                      + {tpl.label}
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{t("add")}</span>
                     </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => void refreshDiskPlugins()}
-                    className="as-icon-btn rounded-lg p-1"
-                    title={isZh ? "重新扫描插件目录" : "Rescan plugins"}
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  </button>
+                  </div>
+                </div>
+
+                <div
+                  className="border-t pt-3"
+                  style={{ borderColor: "var(--as-hairline)" }}
+                >
+                  <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: "var(--as-ink-secondary)" }}>
+                    <FolderOpen
+                      className="h-3.5 w-3.5"
+                      style={{ color: "var(--as-ink-muted)" }}
+                    />
+                    <span>
+                      {isZh ? "常用标准协议模板（点击加入白名单）" : "Standard Protocol Templates"}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {extensionTemplates.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        data-testid={`ext-tpl-${tpl.id}`}
+                        onClick={() => void handleScaffoldTemplate(tpl.id)}
+                        className="as-btn-ghost rounded-lg px-2.5 py-1 text-[11px]"
+                      >
+                        + {tpl.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {pluginsDir && (
+                    <div
+                      className="mt-2 truncate font-mono text-[10.5px]"
+                      style={{ color: "var(--as-ink-muted)" }}
+                    >
+                      {pluginsDir}
+                    </div>
+                  )}
+
+                  {diskPlugins.length > 0 && (
+                    <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {diskPlugins.map((pl) => (
+                        <div
+                          key={pl.dir}
+                          className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
+                          style={{
+                            borderColor: "var(--as-hairline)",
+                            backgroundColor: "var(--as-surface)",
+                          }}
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate font-semibold">{pl.displayName}</div>
+                            <div
+                              className="truncate text-[10.5px]"
+                              style={{ color: "var(--as-ink-muted)" }}
+                            >
+                              {pl.skillSummary ?? pl.description}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (settings.mcpServers.some((m) => m.name === pl.displayName)) {
+                                flash(isZh ? "已在白名单中" : "Already added");
+                                return;
+                              }
+                              store.updateSettings({
+                                mcpServers: [
+                                  ...settings.mcpServers,
+                                  {
+                                    id: createId("ext"),
+                                    name: pl.displayName,
+                                    description: pl.skillSummary ?? pl.description,
+                                    kind: pl.cliCommand ? "cli_skill" : "mcp",
+                                    command: pl.cliCommand || pl.path,
+                                    permission:
+                                      pl.permission === "ask_write"
+                                        ? "ask_write"
+                                        : "readonly",
+                                    enabled: !pl.defaultDisabled,
+                                  },
+                                ],
+                              });
+                              flash(isZh ? `已载入 ${pl.displayName}` : `Loaded ${pl.displayName}`);
+                            }}
+                            className="as-btn-ghost shrink-0 rounded-lg px-2 py-1 text-[11px]"
+                          >
+                            {isZh ? "载入" : "Load"}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
-
-              {pluginsDir && (
-                <div
-                  className="mt-1 truncate font-mono text-[10.5px]"
-                  style={{ color: "var(--as-ink-muted)" }}
-                >
-                  {pluginsDir}
-                </div>
-              )}
-
-              {diskPlugins.length > 0 && (
-                <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {diskPlugins.map((pl) => (
-                    <div
-                      key={pl.dir}
-                      className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
-                      style={{ borderColor: "var(--as-hairline)" }}
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate font-semibold">{pl.displayName}</div>
-                        <div
-                          className="truncate text-[10.5px]"
-                          style={{ color: "var(--as-ink-muted)" }}
-                        >
-                          {pl.skillSummary ?? pl.description}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (settings.mcpServers.some((m) => m.name === pl.displayName)) {
-                            flash(isZh ? "已在白名单中" : "Already added");
-                            return;
-                          }
-                          store.updateSettings({
-                            mcpServers: [
-                              ...settings.mcpServers,
-                              {
-                                id: createId("ext"),
-                                name: pl.displayName,
-                                description: pl.skillSummary ?? pl.description,
-                                kind: pl.cliCommand ? "cli_skill" : "mcp",
-                                command: pl.cliCommand || pl.path,
-                                permission:
-                                  pl.permission === "ask_write"
-                                    ? "ask_write"
-                                    : "readonly",
-                                enabled: !pl.defaultDisabled,
-                              },
-                            ],
-                          });
-                          flash(isZh ? `已载入 ${pl.displayName}` : `Loaded ${pl.displayName}`);
-                        }}
-                        className="as-btn-ghost shrink-0 rounded-lg px-2 py-1 text-[11px]"
-                      >
-                        {isZh ? "载入" : "Load"}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            )}
           </section>
 
           {/* 扩展环境变量 / 密钥本机配置弹窗 */}
@@ -1648,18 +1673,23 @@ export function SettingsView({ store }: SettingsViewProps) {
                     style={{ backgroundColor: "var(--as-warm)", color: "#fff" }}
                     className="rounded-xl px-3 py-1.5 text-xs font-medium"
                   >
-                    {isZh ? "确认" : "Confirm"}
+                    {isZh ? "确认重置" : "Confirm"}
                   </button>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmReset(true)}
-                  className="as-btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>{t("resetDemoBtn")}</span>
-                </button>
+                <MoreMenu
+                  testId="settings-data-more"
+                  title={isZh ? "更多操作" : "More"}
+                  items={[
+                    {
+                      id: "reset-demo",
+                      label: t("resetDemoBtn"),
+                      icon: RotateCcw,
+                      danger: true,
+                      onClick: () => setConfirmReset(true),
+                    },
+                  ]}
+                />
               )}
             </div>
 

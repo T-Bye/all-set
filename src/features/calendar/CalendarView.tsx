@@ -3,6 +3,7 @@ import {
   CalendarPlus,
   ChevronLeft,
   ChevronRight,
+  Download,
   ExternalLink,
   FileText,
   ListTodo,
@@ -11,7 +12,8 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { parseICSFile } from "@shared/api/tauriBridge";
+import { exportEventsToICS, parseICSFile } from "@shared/api/tauriBridge";
+import { MoreMenu } from "@shared/components/MoreMenu";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type {
   CalendarEvent,
@@ -129,6 +131,19 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
     };
     reader.readAsText(file);
     e.target.value = "";
+  };
+
+  const handleExportIcsFile = () => {
+    const ics = exportEventsToICS(workspace);
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "all-set-calendar.ics";
+    a.click();
+    URL.revokeObjectURL(url);
+    setIcsNotice(locale === "zh-CN" ? "已导出日历 (.ics)" : "Exported .ics");
+    window.setTimeout(() => setIcsNotice(null), 2600);
   };
   const [dragPayload, setDragPayload] = useState<
     { kind: "task"; task: TaskItem } | { kind: "event"; event: CalendarEvent } | null
@@ -423,16 +438,6 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
           )}
           <button
             type="button"
-            data-testid="calendar-import-ics-btn"
-            onClick={() => icsInputRef.current?.click()}
-            className="as-btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            <span>{locale === "zh-CN" ? "导入 .ics" : "Import .ics"}</span>
-          </button>
-
-          <button
-            type="button"
             data-testid="calendar-new-event-btn"
             onClick={() => openCreate(anchorDate, 10)}
             className="as-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-medium"
@@ -440,6 +445,25 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
             <Plus className="h-4 w-4" />
             <span>{t("calNewEvent")}</span>
           </button>
+
+          <MoreMenu
+            testId="calendar-more-menu"
+            title={locale === "zh-CN" ? "更多操作" : "More"}
+            items={[
+              {
+                id: "import-ics",
+                label: locale === "zh-CN" ? "导入日历 (.ics)" : "Import .ics",
+                icon: Upload,
+                onClick: () => icsInputRef.current?.click(),
+              },
+              {
+                id: "export-ics",
+                label: locale === "zh-CN" ? "导出日历 (.ics)" : "Export .ics",
+                icon: Download,
+                onClick: handleExportIcsFile,
+              },
+            ]}
+          />
         </div>
       </div>
 

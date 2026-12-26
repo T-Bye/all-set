@@ -32,6 +32,7 @@ import {
 import { DEFAULT_FOLDERS } from "@shared/api/seed";
 import { clipWebpageUrl } from "@shared/api/tauriBridge";
 import { SelectMenu } from "@shared/components/SelectMenu";
+import { MoreMenu } from "@shared/components/MoreMenu";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { BlockType, NavTab, NoteBlock } from "@shared/types/workspace";
 import { createId, getTodayISO } from "@shared/utils/date";
@@ -524,9 +525,27 @@ export function NotesView({
           >
             <Plus className="h-4 w-4" />
           </button>
+          <MoreMenu
+            testId="notes-sidebar-more"
+            title={isZh ? "更多操作" : "More"}
+            items={[
+              {
+                id: "import-md",
+                label: isZh ? "导入 Markdown (.md)" : "Import Markdown",
+                icon: Upload,
+                onClick: () => fileInputRef.current?.click(),
+              },
+              {
+                id: "new-folder",
+                label: isZh ? "新建文件夹" : "New Folder",
+                icon: FolderPlus,
+                onClick: () => setAddingFolder(true),
+              },
+            ]}
+          />
         </div>
 
-        {/* 网页剪藏 + 一键批量导入 .md / .txt */}
+        {/* 网页剪藏（高频快捷入口）；导入 .md 已收纳至顶部「⋯」菜单 */}
         <input
           ref={fileInputRef}
           type="file"
@@ -535,31 +554,20 @@ export function NotesView({
           onChange={(e) => void handleImportMdFile(e)}
           className="hidden"
         />
-        <div className="mb-3 grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            data-testid="notes-web-clip-btn"
-            onClick={() => setClipModalOpen(true)}
-            style={{
-              backgroundColor: "var(--as-warm-soft)",
-              borderColor: "var(--as-warm-border)",
-              color: "var(--as-warm)",
-            }}
-            className="flex items-center justify-center gap-1.5 rounded-xl border py-1.5 text-xs font-medium transition hover:opacity-90"
-          >
-            <Globe className="h-3.5 w-3.5" />
-            <span>{isZh ? "收藏网页" : "Save Web"}</span>
-          </button>
-          <button
-            type="button"
-            data-testid="notes-import-md-btn"
-            onClick={() => fileInputRef.current?.click()}
-            className="as-btn-ghost flex items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs font-medium"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            <span>{t("importMd")}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          data-testid="notes-web-clip-btn"
+          onClick={() => setClipModalOpen(true)}
+          style={{
+            backgroundColor: "var(--as-warm-soft)",
+            borderColor: "var(--as-warm-border)",
+            color: "var(--as-warm)",
+          }}
+          className="mb-3 flex w-full items-center justify-center gap-1.5 rounded-xl border py-1.5 text-xs font-medium transition hover:opacity-90"
+        >
+          <Globe className="h-3.5 w-3.5" />
+          <span>{isZh ? "收藏网页" : "Save Web"}</span>
+        </button>
 
         {/* 快捷智能分组：全部 / 最爱 / 最近 */}
         <div className="mb-3 space-y-0.5">
@@ -1003,15 +1011,29 @@ export function NotesView({
                     </div>
                   )}
 
-                  <button
-                    type="button"
-                    data-testid="notes-export-md-btn"
-                    onClick={handleExportMd}
-                    className="as-btn-ghost flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>{t("exportMd")}</span>
-                  </button>
+                  <MoreMenu
+                    testId="notes-editor-more"
+                    title={isZh ? "更多操作" : "More"}
+                    items={[
+                      {
+                        id: "export-md",
+                        label: isZh ? "导出 Markdown (.md)" : "Export Markdown",
+                        icon: Download,
+                        onClick: handleExportMd,
+                      },
+                      ...(workspace.notes.length > 1
+                        ? [
+                            {
+                              id: "delete-note",
+                              label: isZh ? "删除当前笔记" : "Delete Note",
+                              icon: Trash2,
+                              danger: true,
+                              onClick: () => handleDeleteNote(currentNote.id),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
                 </div>
               </div>
             </div>

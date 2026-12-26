@@ -13,6 +13,7 @@ import {
   Upload,
 } from "lucide-react";
 import { DEFAULT_RSS_FEEDS } from "@shared/api/seed";
+import { MoreMenu } from "@shared/components/MoreMenu";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { RssArticle } from "@shared/types/workspace";
 
@@ -28,6 +29,7 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
 
   const [selectedFeedId, setSelectedFeedId] = useState<string>("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [showAddFeed, setShowAddFeed] = useState(false);
   const [feedUrl, setFeedUrl] = useState("");
   const [feedTitle, setFeedTitle] = useState("");
   const [loading, setLoading] = useState(false);
@@ -168,6 +170,7 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
       const res = await store.addRssFeed(feedUrl.trim(), feedTitle.trim() || undefined);
       setFeedUrl("");
       setFeedTitle("");
+      setShowAddFeed(false);
       setSelectedFeedId(res.feed.id);
       flash(
         isZh
@@ -249,44 +252,62 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
               {isZh ? "订阅源" : "Subscriptions"}
             </h3>
           </div>
-          <span
-            className="tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold"
-            style={{
-              backgroundColor: "var(--as-warm-soft)",
-              color: "var(--as-warm)",
-            }}
-          >
-            {totalUnread} {isZh ? "未读" : "unread"}
-          </span>
-        </div>
-
-        {/* 添加订阅源表单 */}
-        <form onSubmit={(e) => void handleAddFeed(e)} className="mb-3 space-y-2">
-          <input
-            data-testid="rss-url-input"
-            value={feedUrl}
-            onChange={(e) => setFeedUrl(e.target.value)}
-            placeholder={isZh ? "粘贴订阅链接..." : "Paste feed URL..."}
-            className="as-input w-full rounded-xl px-3 py-1.5 text-xs"
-          />
-          <div className="flex gap-1.5">
-            <input
-              value={feedTitle}
-              onChange={(e) => setFeedTitle(e.target.value)}
-              placeholder={isZh ? "自定义名称（可选）" : "Title (optional)"}
-              className="as-input min-w-0 flex-1 rounded-xl px-2.5 py-1.5 text-xs"
-            />
+          <div className="flex items-center gap-1.5">
+            <span
+              className="tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold"
+              style={{
+                backgroundColor: "var(--as-warm-soft)",
+                color: "var(--as-warm)",
+              }}
+            >
+              {totalUnread} {isZh ? "未读" : "unread"}
+            </span>
             <button
-              type="submit"
-              data-testid="rss-add-btn"
-              disabled={loading || !feedUrl.trim()}
-              className="as-btn-primary flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium disabled:opacity-45"
+              type="button"
+              data-testid="rss-toggle-add-btn"
+              onClick={() => setShowAddFeed((v) => !v)}
+              title={isZh ? "添加订阅源" : "Add Feed"}
+              className="as-icon-btn flex h-7 w-7 items-center justify-center rounded-lg border"
+              style={{
+                borderColor: showAddFeed ? "var(--as-accent)" : "var(--as-hairline)",
+                backgroundColor: showAddFeed ? "var(--as-nav-active-bg)" : "transparent",
+              }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>{isZh ? "订阅" : "Add"}</span>
             </button>
           </div>
-        </form>
+        </div>
+
+        {/* 按需展开的添加订阅源表单 */}
+        {showAddFeed && (
+          <form onSubmit={(e) => void handleAddFeed(e)} className="mb-3 space-y-2">
+            <input
+              autoFocus
+              data-testid="rss-url-input"
+              value={feedUrl}
+              onChange={(e) => setFeedUrl(e.target.value)}
+              placeholder={isZh ? "粘贴订阅链接..." : "Paste feed URL..."}
+              className="as-input w-full rounded-xl px-3 py-1.5 text-xs"
+            />
+            <div className="flex gap-1.5">
+              <input
+                value={feedTitle}
+                onChange={(e) => setFeedTitle(e.target.value)}
+                placeholder={isZh ? "自定义名称（可选）" : "Title (optional)"}
+                className="as-input min-w-0 flex-1 rounded-xl px-2.5 py-1.5 text-xs"
+              />
+              <button
+                type="submit"
+                data-testid="rss-add-btn"
+                disabled={loading || !feedUrl.trim()}
+                className="as-btn-primary flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium disabled:opacity-45"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{isZh ? "订阅" : "Add"}</span>
+              </button>
+            </div>
+          </form>
+        )}
 
         {/* 订阅列表 */}
         <div className="flex-1 space-y-0.5 overflow-y-auto">
@@ -421,28 +442,9 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
             />
             <button
               type="button"
-              data-testid="rss-import-opml-btn"
-              onClick={() => opmlInputRef.current?.click()}
-              title={isZh ? "支持导入 OPML / XML / JSON / 链接列表" : "Import OPML / JSON / URLs"}
-              className="as-btn-ghost inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium"
-            >
-              <Upload className="h-3 w-3" />
-              <span>{isZh ? "一键导入" : "Import"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleExportOpml}
-              title={isZh ? "导出 OPML" : "Export OPML"}
-              className="as-btn-ghost inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium"
-            >
-              <Download className="h-3 w-3" />
-              <span>OPML</span>
-            </button>
-            <button
-              type="button"
               disabled={refreshingAll}
               onClick={() => void handleRefreshAll()}
-              className="as-btn-ghost inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium disabled:opacity-50"
+              className="as-btn-ghost inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium disabled:opacity-50"
             >
               <RefreshCw
                 className={`h-3 w-3 ${refreshingAll ? "animate-spin" : ""}`}
@@ -458,6 +460,24 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
               />
               <span>{isZh ? "仅看未读" : "Unread only"}</span>
             </label>
+            <MoreMenu
+              testId="rss-more-menu"
+              title={isZh ? "更多操作" : "More"}
+              items={[
+                {
+                  id: "import-opml",
+                  label: isZh ? "导入订阅源 (OPML / 链接)" : "Import OPML / URLs",
+                  icon: Upload,
+                  onClick: () => opmlInputRef.current?.click(),
+                },
+                {
+                  id: "export-opml",
+                  label: isZh ? "导出订阅源 (OPML)" : "Export OPML",
+                  icon: Download,
+                  onClick: handleExportOpml,
+                },
+              ]}
+            />
           </div>
         </div>
 

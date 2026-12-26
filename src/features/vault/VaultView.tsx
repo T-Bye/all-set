@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { DEFAULT_BOOKMARKS, DEFAULT_PROMPTS } from "@shared/api/seed";
 import { SelectMenu } from "@shared/components/SelectMenu";
+import { MoreMenu } from "@shared/components/MoreMenu";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { PromptSnippet } from "@shared/types/workspace";
 
@@ -464,33 +465,6 @@ export function VaultView({ store }: VaultViewProps) {
             onChange={handleImportFile}
             className="hidden"
           />
-          <button
-            type="button"
-            data-testid="vault-import-btn"
-            onClick={() => importInputRef.current?.click()}
-            title={
-              tab === "bookmarks"
-                ? isZh
-                  ? "支持导入浏览器书签 HTML 或 JSON"
-                  : "Import browser bookmarks HTML / JSON"
-                : isZh
-                  ? "支持导入 JSON / Markdown 提示语"
-                  : "Import JSON / Markdown prompts"
-            }
-            className="as-btn-ghost flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            <span>{isZh ? "一键导入" : "Import"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExport}
-            className="as-btn-ghost flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>{isZh ? "导出" : "Export"}</span>
-          </button>
 
           <button
             type="button"
@@ -519,6 +493,39 @@ export function VaultView({ store }: VaultViewProps) {
                   : "New Prompt"}
             </span>
           </button>
+
+          <MoreMenu
+            testId="vault-more-menu"
+            title={isZh ? "更多操作" : "More"}
+            items={[
+              {
+                id: "vault-import",
+                label:
+                  tab === "bookmarks"
+                    ? isZh
+                      ? "导入浏览器书签 (HTML / JSON)"
+                      : "Import Bookmarks"
+                    : isZh
+                      ? "导入提示语 (JSON / MD)"
+                      : "Import Prompts",
+                icon: Upload,
+                onClick: () => importInputRef.current?.click(),
+              },
+              {
+                id: "vault-export",
+                label:
+                  tab === "bookmarks"
+                    ? isZh
+                      ? "导出书签 (JSON)"
+                      : "Export Bookmarks"
+                    : isZh
+                      ? "导出提示语 (JSON)"
+                      : "Export Prompts",
+                icon: Download,
+                onClick: handleExport,
+              },
+            ]}
+          />
         </div>
       </div>
 
