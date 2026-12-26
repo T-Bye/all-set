@@ -472,8 +472,20 @@ export async function listExtensionPlugins(): Promise<ExtensionDiscoveryResult> 
   }
 }
 
+export type ExtensionTemplateId =
+  | "jira"
+  | "feishu"
+  | "github"
+  | "linear"
+  | "notion"
+  | "dingtalk"
+  | "slack"
+  | "gcal"
+  | "gitlab"
+  | "custom";
+
 export async function scaffoldExtensionPlugin(
-  template: "jira" | "feishu" | "custom"
+  template: ExtensionTemplateId
 ): Promise<{ ok: boolean; plugin?: DiscoveredPlugin; message: string }> {
   if (!isTauriRuntime()) {
     return {

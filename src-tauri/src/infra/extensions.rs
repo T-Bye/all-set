@@ -273,6 +273,184 @@ pub fn scaffold_plugin_template(
             })),
             "---\nname: feishu-skill\ndescription: 通过标准飞书 MCP / CLI 同步当日会议链接与待办任务。\n---\n\n# 飞书 Skill\n\n- 同步日程时保留飞书视频会议直达链接。\n- 默认只读模式，不主动向群聊发送消息。\n",
         ),
+        "github" => (
+            "github-mcp",
+            json!({
+                "name": "github-mcp",
+                "displayName": "GitHub (MCP / gh)",
+                "description": "拉取指派给我的 GitHub Issue 与待审 PR，同步为 All Set 待办任务",
+                "version": "1.0.0",
+                "permission": "ask_write",
+                "disabled": true,
+                "variables": ["GITHUB_PERSONAL_ACCESS_TOKEN"],
+                "cliCommand": ""
+            }),
+            Some(json!({
+                "mcpServers": {
+                    "github": {
+                        "command": "npx",
+                        "args": ["-y", "@modelcontextprotocol/server-github"],
+                        "env": {
+                            "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_PERSONAL_ACCESS_TOKEN}"
+                        }
+                    }
+                }
+            })),
+            "---\nname: github-mcp\ndescription: 通过标准 GitHub MCP / gh CLI 拉取我的 Issue 和 PR Review 待办。\n---\n\n# GitHub Skill\n\n- 只读拉取：`is:open assignee:@me` 与 `review-requested:@me`。\n- 写操作（评论/关单/合并）前必须用户确认。\n",
+        ),
+        "linear" => (
+            "linear-mcp",
+            json!({
+                "name": "linear-mcp",
+                "displayName": "Linear (MCP)",
+                "description": "同步 Linear 迭代中的指派任务与状态变更",
+                "version": "1.0.0",
+                "permission": "ask_write",
+                "disabled": true,
+                "variables": ["LINEAR_API_KEY"],
+                "cliCommand": ""
+            }),
+            Some(json!({
+                "mcpServers": {
+                    "linear": {
+                        "command": "npx",
+                        "args": ["-y", "mcp-remote", "https://mcp.linear.app/sse"],
+                        "env": {
+                            "LINEAR_API_KEY": "${LINEAR_API_KEY}"
+                        }
+                    }
+                }
+            })),
+            "---\nname: linear-mcp\ndescription: 连接官方 Linear MCP，拉取个人迭代任务并按需回写完成态。\n---\n\n# Linear MCP Skill\n\n- 拉取当前 Cycle 分配给自己的未完成 Issue。\n",
+        ),
+        "notion" => (
+            "notion-mcp",
+            json!({
+                "name": "notion-mcp",
+                "displayName": "Notion (MCP)",
+                "description": "连接 Notion MCP，同步数据库任务或检索知识库文档到笔记",
+                "version": "1.0.0",
+                "permission": "readonly",
+                "disabled": true,
+                "variables": ["NOTION_TOKEN"],
+                "cliCommand": ""
+            }),
+            Some(json!({
+                "mcpServers": {
+                    "notion": {
+                        "command": "npx",
+                        "args": ["-y", "@notionhq/notion-mcp-server"],
+                        "env": {
+                            "OPENAPI_MCP_HEADERS": "{\"Authorization\":\"Bearer ${NOTION_TOKEN}\",\"Notion-Version\":\"2022-06-28\"}"
+                        }
+                    }
+                }
+            })),
+            "---\nname: notion-mcp\ndescription: 通过官方 Notion MCP 检索文档或拉取数据库待办。\n---\n\n# Notion MCP Skill\n\n- 默认只读检索，按需将页面摘要转为 All Set 本地 Markdown 笔记。\n",
+        ),
+        "dingtalk" => (
+            "dingtalk-skill",
+            json!({
+                "name": "dingtalk-skill",
+                "displayName": "钉钉 (MCP / CLI)",
+                "description": "同步钉钉日程会议、审批待办与工作任务",
+                "version": "1.0.0",
+                "permission": "readonly",
+                "disabled": true,
+                "variables": ["DINGTALK_CLIENT_ID", "DINGTALK_CLIENT_SECRET"],
+                "cliCommand": ""
+            }),
+            Some(json!({
+                "mcpServers": {
+                    "dingtalk": {
+                        "command": "npx",
+                        "args": ["-y", "dingtalk-mcp"],
+                        "env": {
+                            "DINGTALK_CLIENT_ID": "${DINGTALK_CLIENT_ID}",
+                            "DINGTALK_CLIENT_SECRET": "${DINGTALK_CLIENT_SECRET}"
+                        }
+                    }
+                }
+            })),
+            "---\nname: dingtalk-skill\ndescription: 同步钉钉当日会议与待办事项，默认只读。\n---\n\n# 钉钉 Skill\n\n- 拉取当日会议日程与待审批任务。\n",
+        ),
+        "slack" => (
+            "slack-mcp",
+            json!({
+                "name": "slack-mcp",
+                "displayName": "Slack (MCP)",
+                "description": "把 Slack 收藏/稍后处理消息同步为 All Set 待办",
+                "version": "1.0.0",
+                "permission": "readonly",
+                "disabled": true,
+                "variables": ["SLACK_BOT_TOKEN", "SLACK_TEAM_ID"],
+                "cliCommand": ""
+            }),
+            Some(json!({
+                "mcpServers": {
+                    "slack": {
+                        "command": "npx",
+                        "args": ["-y", "@modelcontextprotocol/server-slack"],
+                        "env": {
+                            "SLACK_BOT_TOKEN": "${SLACK_BOT_TOKEN}",
+                            "SLACK_TEAM_ID": "${SLACK_TEAM_ID}"
+                        }
+                    }
+                }
+            })),
+            "---\nname: slack-mcp\ndescription: 通过标准 Slack MCP 将重要消息转为稍后处理待办，默认只读。\n---\n\n# Slack MCP Skill\n\n- 只读拉取，不自动发送频道消息。\n",
+        ),
+        "gcal" => (
+            "google-calendar-mcp",
+            json!({
+                "name": "google-calendar-mcp",
+                "displayName": "Google 日历 (MCP)",
+                "description": "同步 Google Calendar 日程与 Google Meet 链接到时间轴",
+                "version": "1.0.0",
+                "permission": "readonly",
+                "disabled": true,
+                "variables": ["GOOGLE_OAUTH_CREDENTIALS"],
+                "cliCommand": ""
+            }),
+            Some(json!({
+                "mcpServers": {
+                    "google-calendar": {
+                        "command": "npx",
+                        "args": ["-y", "@cocal/google-calendar-mcp"],
+                        "env": {
+                            "GOOGLE_OAUTH_CREDENTIALS": "${GOOGLE_OAUTH_CREDENTIALS}"
+                        }
+                    }
+                }
+            })),
+            "---\nname: google-calendar-mcp\ndescription: 通过标准 MCP 拉取 Google 日历会议并附带入会链接。\n---\n\n# Google Calendar MCP Skill\n\n- 同步今日/本周日程到 All Set 原生时间轴。\n",
+        ),
+        "gitlab" => (
+            "gitlab-mcp",
+            json!({
+                "name": "gitlab-mcp",
+                "displayName": "GitLab (MCP)",
+                "description": "同步公司自建/云端 GitLab 指派 Issue 与 Merge Request",
+                "version": "1.0.0",
+                "permission": "ask_write",
+                "disabled": true,
+                "variables": ["GITLAB_API_URL", "GITLAB_PERSONAL_ACCESS_TOKEN"],
+                "cliCommand": ""
+            }),
+            Some(json!({
+                "mcpServers": {
+                    "gitlab": {
+                        "command": "npx",
+                        "args": ["-y", "@modelcontextprotocol/server-gitlab"],
+                        "env": {
+                            "GITLAB_API_URL": "${GITLAB_API_URL}",
+                            "GITLAB_PERSONAL_ACCESS_TOKEN": "${GITLAB_PERSONAL_ACCESS_TOKEN}"
+                        }
+                    }
+                }
+            })),
+            "---\nname: gitlab-mcp\ndescription: 连接公司自建或官方 GitLab MCP，同步个人 Issue 与 MR 评审。\n---\n\n# GitLab MCP Skill\n\n- 支持私有化部署地址 `GITLAB_API_URL`。\n",
+        ),
         _ => (
             "custom-cli-skill",
             json!({
@@ -801,8 +979,15 @@ mod tests {
         assert!(!custom.default_disabled);
         assert!(custom.cli_command.is_some());
 
+        for tpl in ["feishu", "github", "gitlab", "linear", "notion", "dingtalk", "slack", "gcal"] {
+            let p = scaffold_plugin_template(&dir, tpl).unwrap();
+            assert!(p.default_disabled);
+            assert!(p.has_mcp);
+            assert!(p.has_skill);
+        }
+
         let all = discover_plugins(&dir).unwrap();
-        assert_eq!(all.plugins.len(), 2);
+        assert_eq!(all.plugins.len(), 10);
         let _ = fs::remove_dir_all(&dir);
     }
 

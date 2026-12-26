@@ -273,6 +273,42 @@ export const DEFAULT_PROMPTS: PromptSnippet[] = [
     content:
       "请用通俗清晰的结构拆解「{{主题}}」：先用一句话说清本质，再列出 3 个核心原理、1 个真实案例，以及最容易踩的 2 个误区。",
   },
+  {
+    id: "pr-5",
+    title: "周报一键提炼",
+    category: "复盘",
+    pinned: false,
+    usageCount: 2,
+    content:
+      "请把以下零散工作记录整理成一份简洁专业的周报，分为：1) 本周核心产出（量化结果）；2) 推进中与风险；3) 下周重点计划，去掉流水账：",
+  },
+  {
+    id: "pr-6",
+    title: "中英地道互译",
+    category: "翻译",
+    pinned: false,
+    usageCount: 2,
+    content:
+      "请将下面内容翻译成自然地道的英文（若为英文则译为自然流畅的中文），保持技术术语准确，避免翻译腔，直接输出结果：",
+  },
+  {
+    id: "pr-7",
+    title: "报错根因定位",
+    category: "编程",
+    pinned: false,
+    usageCount: 2,
+    content:
+      "请分析下面这段报错日志与上下文：1) 指出最可能的 1–2 个根本原因；2) 给出最小改动修复步骤；3) 如何补充测试防止复发：",
+  },
+  {
+    id: "pr-8",
+    title: "需求拆解为可执行任务",
+    category: "规划",
+    pinned: false,
+    usageCount: 1,
+    content:
+      "请把「{{需求目标}}」拆解为可直接排期的开发/执行清单：按优先级排序，每条控制在 1–2 小时内可完成，并标注关键依赖：",
+  },
 ];
 
 export const DEFAULT_SYNC_SETTINGS: SyncSettings = {

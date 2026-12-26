@@ -32,6 +32,7 @@ import {
   runFolderSync,
   runWebdavSync,
   scaffoldExtensionPlugin,
+  type ExtensionTemplateId,
 } from "@shared/api/tauriBridge";
 import { COLOR_PALETTES } from "@shared/theme/palettes";
 import { SelectMenu } from "@shared/components/SelectMenu";
@@ -275,13 +276,26 @@ export function SettingsView({ store }: SettingsViewProps) {
     e.target.value = "";
   };
 
-  const handleScaffoldTemplate = async (tpl: "jira" | "feishu" | "custom") => {
+  const handleScaffoldTemplate = async (tpl: ExtensionTemplateId) => {
     const res = await scaffoldExtensionPlugin(tpl);
     flash(res.message);
     if (res.ok && res.plugin) {
       await refreshDiskPlugins();
     }
   };
+
+  const extensionTemplates: { id: ExtensionTemplateId; label: string }[] = [
+    { id: "jira", label: "Jira" },
+    { id: "feishu", label: isZh ? "飞书" : "Feishu" },
+    { id: "github", label: "GitHub" },
+    { id: "gitlab", label: "GitLab" },
+    { id: "linear", label: "Linear" },
+    { id: "notion", label: "Notion" },
+    { id: "dingtalk", label: isZh ? "钉钉" : "DingTalk" },
+    { id: "slack", label: "Slack" },
+    { id: "gcal", label: isZh ? "Google 日历" : "Google Cal" },
+    { id: "custom", label: isZh ? "CLI 示例" : "CLI Sample" },
+  ];
 
   const handleExportIcs = () => {
     const ics = exportEventsToICS(workspace);
@@ -883,27 +897,17 @@ export function SettingsView({ store }: SettingsViewProps) {
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => void handleScaffoldTemplate("jira")}
-                    className="as-btn-ghost rounded-lg px-2 py-1 text-[11px]"
-                  >
-                    + Jira MCP
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleScaffoldTemplate("feishu")}
-                    className="as-btn-ghost rounded-lg px-2 py-1 text-[11px]"
-                  >
-                    + {isZh ? "飞书 Skill" : "Feishu Skill"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleScaffoldTemplate("custom")}
-                    className="as-btn-ghost rounded-lg px-2 py-1 text-[11px]"
-                  >
-                    + {isZh ? "CLI 示例" : "CLI Sample"}
-                  </button>
+                  {extensionTemplates.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      data-testid={`ext-tpl-${tpl.id}`}
+                      onClick={() => void handleScaffoldTemplate(tpl.id)}
+                      className="as-btn-ghost rounded-lg px-2 py-1 text-[11px]"
+                    >
+                      + {tpl.label}
+                    </button>
+                  ))}
                   <button
                     type="button"
                     onClick={() => void refreshDiskPlugins()}
