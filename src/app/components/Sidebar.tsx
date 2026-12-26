@@ -6,7 +6,6 @@ import {
   FileText,
   Flame,
   ListTodo,
-  PanelBottomOpen,
   PanelLeftClose,
   PanelLeftOpen,
   Rss,
@@ -22,8 +21,6 @@ interface SidebarProps {
   onSelectTab: (tab: NavTab) => void;
   store: WorkspaceStore;
   onOpenLauncher: () => void;
-  onToggleMiniTray: () => void;
-  miniTrayOpen: boolean;
 }
 
 interface NavGroup {
@@ -64,8 +61,6 @@ export function Sidebar({
   onSelectTab,
   store,
   onOpenLauncher,
-  onToggleMiniTray,
-  miniTrayOpen,
 }: SidebarProps) {
   const { workspace, locale, t } = store;
   const isZh = locale === "zh-CN";
@@ -297,24 +292,6 @@ export function Sidebar({
             }}
           />
           {!collapsed && <span className="truncate">{t("navSettings")}</span>}
-        </button>
-
-        <button
-          type="button"
-          data-testid="toggle-mini-tray-btn"
-          onClick={onToggleMiniTray}
-          title={miniTrayOpen ? t("closeMiniTray") : t("openMiniTray")}
-          style={
-            miniTrayOpen
-              ? {
-                  backgroundColor: "var(--as-accent-soft)",
-                  color: "var(--as-accent)",
-                }
-              : undefined
-          }
-          className="as-icon-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px]"
-        >
-          <PanelBottomOpen className="h-[15px] w-[15px]" strokeWidth={1.65} />
         </button>
 
         <button

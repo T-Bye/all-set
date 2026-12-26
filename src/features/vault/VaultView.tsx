@@ -403,7 +403,7 @@ export function VaultView({ store }: VaultViewProps) {
   };
 
   return (
-    <div className="mx-auto max-w-[1280px] space-y-4">
+    <div className="space-y-4">
       {/* Top Toolbar + Horizontal Category Capsules */}
       <div className="as-sheet space-y-3 rounded-2xl px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -87,77 +87,67 @@ export function HabitsView({ store }: HabitsViewProps) {
 
   return (
     <div className="space-y-5">
-      {/* 顶部三统计卡 */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="as-card rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs">
+      {/* 紧凑单行概览 + 新建习惯栏 */}
+      <div className="as-card flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-3.5">
+        <div className="flex flex-wrap items-center gap-5 text-xs">
+          <div className="flex items-center gap-2">
+            <TrendingUp className="h-3.5 w-3.5" style={{ color: "var(--as-accent)" }} />
             <span style={{ color: "var(--as-ink-muted)" }}>{t("habitTodayRate")}</span>
-            <TrendingUp className="h-4 w-4" style={{ color: "var(--as-accent)" }} />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2 tabular-nums">
-            <span className="text-2xl font-bold">{rate}%</span>
-            <span className="text-xs" style={{ color: "var(--as-ink-muted)" }}>
+            <span className="tabular-nums text-sm font-semibold">
+              {rate}%
+            </span>
+            <span className="tabular-nums" style={{ color: "var(--as-ink-muted)" }}>
               ({doneToday}/{workspace.habits.length})
             </span>
           </div>
-        </div>
-
-        <div className="as-card rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs">
+          <span className="h-3.5 w-px" style={{ backgroundColor: "var(--as-hairline)" }} />
+          <div className="flex items-center gap-1.5">
+            <Flame className="h-3.5 w-3.5" style={{ color: "var(--as-warm)" }} />
             <span style={{ color: "var(--as-ink-muted)" }}>{t("habitBestStreak")}</span>
-            <Flame className="h-4 w-4" style={{ color: "var(--as-warm)" }} />
-          </div>
-          <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
-            <span className="text-2xl font-bold" style={{ color: "var(--as-warm)" }}>
-              {maxStreak}
-            </span>
-            <span className="text-xs" style={{ color: "var(--as-ink-muted)" }}>
-              {t("daysUnit")}
+            <span className="tabular-nums text-sm font-semibold" style={{ color: "var(--as-warm)" }}>
+              {maxStreak} {t("daysUnit")}
             </span>
           </div>
-        </div>
-
-        <div className="as-card rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs">
+          <span className="h-3.5 w-px" style={{ backgroundColor: "var(--as-hairline)" }} />
+          <div className="flex items-center gap-1.5">
+            <Award className="h-3.5 w-3.5" style={{ color: "var(--as-sage)" }} />
             <span style={{ color: "var(--as-ink-muted)" }}>{t("habitTotalCheckins")}</span>
-            <Award className="h-4 w-4" style={{ color: "var(--as-sage)" }} />
+            <span className="tabular-nums text-sm font-semibold">{totalCheckins}</span>
           </div>
-          <div className="mt-2 text-2xl font-bold tabular-nums">{totalCheckins}</div>
         </div>
-      </div>
 
-      {/* 新建习惯栏 */}
-      <div className="as-card flex flex-wrap items-center gap-3 rounded-2xl p-4">
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleAdd()}
-          placeholder={t("newHabitPlaceholder")}
-          className="as-input min-w-52 flex-1 rounded-xl px-3 py-2 text-sm"
-        />
-        <div className="flex items-center gap-1.5">
-          {ALL_COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setColor(c)}
-              className="h-6 w-6 rounded-full transition"
-              style={{
-                backgroundColor: COLOR_SWATCH[c],
-                outline: color === c ? "2px solid var(--as-ink)" : "none",
-                outlineOffset: "2px",
-              }}
-            />
-          ))}
+        <div className="flex flex-1 items-center justify-end gap-2.5">
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && handleAdd()}
+            placeholder={t("newHabitPlaceholder")}
+            className="as-input min-w-44 flex-1 rounded-xl px-3 py-1.5 text-xs sm:max-w-72"
+          />
+          <div className="flex items-center gap-1.5">
+            {ALL_COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setColor(c)}
+                className="h-5 w-5 rounded-full transition"
+                style={{
+                  backgroundColor: COLOR_SWATCH[c],
+                  outline: color === c ? "2px solid var(--as-ink)" : "none",
+                  outlineOffset: "2px",
+                }}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={handleAdd}
+            className="as-btn-primary flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-medium"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>{t("addHabit")}</span>
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={handleAdd}
-          className="as-btn-primary flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-medium"
-        >
-          <Plus className="h-4 w-4" />
-          <span>{t("addHabit")}</span>
-        </button>
       </div>
 
       {/* 习惯卡片网格 */}

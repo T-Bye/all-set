@@ -705,7 +705,7 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
     : 60;
 
   return (
-    <div className="mx-auto flex max-w-[1520px] flex-col gap-4">
+    <div className="flex flex-col gap-4">
       {/* 顶部工具栏：左（年月标题 + 轻量导航胶囊） / 中（视图分段） / 右（待安排开关 + 新建 + 更多） */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-0.5">
         {/* Left: Editorial Year-Month + Light Nav Pill */}

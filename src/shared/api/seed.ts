@@ -321,8 +321,8 @@ export const DEFAULT_SYNC_SETTINGS: SyncSettings = {
 };
 
 export const DEFAULT_SETTINGS: UserSettings = {
-  theme: "light",
-  palette: "porcelain",
+  theme: "dark",
+  palette: "crimson",
   locale: "zh-CN",
   autoCheckUpdate: true,
   ai: {

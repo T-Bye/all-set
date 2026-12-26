@@ -258,7 +258,7 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
   const ringOffset = ringCircumference * (1 - taskRatio);
 
   return (
-    <div className="mx-auto max-w-[1360px] space-y-6">
+    <div className="space-y-6">
       {/* Editorial Date Hero */}
       <div className="flex flex-wrap items-end justify-between gap-4 px-0.5">
         <div className="flex items-center gap-2.5">

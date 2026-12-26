@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Bot,
-  Calendar,
   Check,
   Cloud,
   Download,
@@ -26,11 +25,9 @@ import {
 } from "lucide-react";
 import {
   checkAppUpdate,
-  exportEventsToICS,
   getLocalSecrets,
   isTauriRuntime,
   listExtensionPlugins,
-  parseICSFile,
   probeMcpTools,
   runCliSkillSync,
   runCloudSync,
@@ -86,7 +83,6 @@ export function SettingsView({ store }: SettingsViewProps) {
   const [cloudToken, setCloudToken] = useState("");
   const [syncing, setSyncing] = useState(false);
   const jsonFileRef = useRef<HTMLInputElement | null>(null);
-  const icsFileRef = useRef<HTMLInputElement | null>(null);
   const skillImportRef = useRef<HTMLInputElement | null>(null);
 
   // Hydrate persistent local-only secrets (never stored in sync snapshot)
@@ -490,18 +486,6 @@ export function SettingsView({ store }: SettingsViewProps) {
     }
   };
 
-  const handleExportIcs = () => {
-    const ics = exportEventsToICS(workspace);
-    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "all-set-calendar.ics";
-    a.click();
-    URL.revokeObjectURL(url);
-    flash(isZh ? "已导出日历" : "Calendar exported");
-  };
-
   const handleExportJson = () => {
     // Strip API key from exported backup for security
     const sanitized: WorkspaceSnapshot = {
@@ -523,27 +507,6 @@ export function SettingsView({ store }: SettingsViewProps) {
     a.click();
     URL.revokeObjectURL(url);
     flash(isZh ? "已导出备份文件（不含私密密钥）" : "Backup exported (keys stripped)");
-  };
-
-  const handleImportIcs = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const events = parseICSFile(String(reader.result ?? ""));
-      if (events.length > 0) {
-        store.mergeExternalEntities({ events });
-        flash(
-          isZh
-            ? `已导入 ${events.length} 条日历日程`
-            : `Imported ${events.length} events`
-        );
-      } else {
-        flash(isZh ? "未识别到有效日程" : "No valid events found");
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = "";
   };
 
   const handleCheckUpdateNow = async () => {
@@ -613,7 +576,7 @@ export function SettingsView({ store }: SettingsViewProps) {
   ];
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
+    <div className="space-y-5">
       {/* 顶部 Tab */}
       <div className="as-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-2">
         <div className="flex flex-wrap gap-1.5">
@@ -676,7 +639,7 @@ export function SettingsView({ store }: SettingsViewProps) {
             </div>
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {COLOR_PALETTES.map((pal) => {
-                const active = (settings.palette ?? "porcelain") === pal.id;
+                const active = (settings.palette ?? "crimson") === pal.id;
                 const swatches =
                   settings.theme === "dark" ? pal.swatchesDark : pal.swatchesLight;
                 const subtitle = isZh ? pal.taglineZh : pal.taglineEn;
@@ -1761,31 +1724,8 @@ export function SettingsView({ store }: SettingsViewProps) {
               onChange={handleImportJson}
               className="hidden"
             />
-            <input
-              ref={icsFileRef}
-              type="file"
-              accept=".ics"
-              onChange={handleImportIcs}
-              className="hidden"
-            />
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => icsFileRef.current?.click()}
-                  className="as-btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium"
-                >
-                  <Upload className="h-3.5 w-3.5" />
-                  <span>{isZh ? "导入日历 (.ics)" : "Import .ics"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExportIcs}
-                  className="as-btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium"
-                >
-                  <Calendar className="h-3.5 w-3.5" />
-                  <span>{t("exportIcsBtn")}</span>
-                </button>
                 <button
                   type="button"
                   onClick={handleExportJson}

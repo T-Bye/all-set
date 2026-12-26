@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowUpCircle, Moon, Plus, RotateCcw, Sparkles, Sun, X } from "lucide-react";
 import { Sidebar } from "@app/components/Sidebar";
-import { MiniTrayPanel } from "@app/components/MiniTrayPanel";
 import { TodayView } from "@features/today/TodayView";
 import { CalendarView } from "@features/calendar/CalendarView";
 import { TasksView } from "@features/tasks/TasksView";
@@ -44,7 +43,6 @@ export default function App() {
   const [quickTaskInput, setQuickTaskInput] = useState("");
   const [launcherOpen, setLauncherOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
-  const [miniTrayOpen, setMiniTrayOpen] = useState(false);
   const [updateBanner, setUpdateBanner] = useState<AppUpdateInfo | null>(null);
 
   // Real startup update check when autoCheckUpdate is enabled
@@ -160,8 +158,6 @@ export default function App() {
         onSelectTab={setActiveTab}
         store={store}
         onOpenLauncher={() => setLauncherOpen(true)}
-        onToggleMiniTray={() => setMiniTrayOpen((v) => !v)}
-        miniTrayOpen={miniTrayOpen}
       />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -263,37 +259,39 @@ export default function App() {
         </header>
 
         <main className="flex-1 overflow-y-auto px-7 py-6">
-          {activeTab === "today" && (
-            <TodayView
-              store={store}
-              onNavigate={setActiveTab}
-              onOpenNote={handleOpenNote}
-            />
-          )}
-          {activeTab === "calendar" && (
-            <CalendarView
-              store={store}
-              onOpenNote={handleOpenNote}
-              onNavigate={setActiveTab}
-            />
-          )}
-          {activeTab === "tasks" && (
-            <TasksView store={store} onOpenNote={handleOpenNote} />
-          )}
-          {activeTab === "habits" && <HabitsView store={store} />}
-          {activeTab === "notes" && (
-            <NotesView
-              store={store}
-              activeNoteId={activeNoteId}
-              onSelectNote={setActiveNoteId}
-              onNavigate={setActiveTab}
-            />
-          )}
-          {activeTab === "rss" && (
-            <RssView store={store} onOpenNote={handleOpenNote} />
-          )}
-          {activeTab === "vault" && <VaultView store={store} />}
-          {activeTab === "settings" && <SettingsView store={store} />}
+          <div className="mx-auto h-full w-full max-w-[1440px]">
+            {activeTab === "today" && (
+              <TodayView
+                store={store}
+                onNavigate={setActiveTab}
+                onOpenNote={handleOpenNote}
+              />
+            )}
+            {activeTab === "calendar" && (
+              <CalendarView
+                store={store}
+                onOpenNote={handleOpenNote}
+                onNavigate={setActiveTab}
+              />
+            )}
+            {activeTab === "tasks" && (
+              <TasksView store={store} onOpenNote={handleOpenNote} />
+            )}
+            {activeTab === "habits" && <HabitsView store={store} />}
+            {activeTab === "notes" && (
+              <NotesView
+                store={store}
+                activeNoteId={activeNoteId}
+                onSelectNote={setActiveNoteId}
+                onNavigate={setActiveTab}
+              />
+            )}
+            {activeTab === "rss" && (
+              <RssView store={store} onOpenNote={handleOpenNote} />
+            )}
+            {activeTab === "vault" && <VaultView store={store} />}
+            {activeTab === "settings" && <SettingsView store={store} />}
+          </div>
         </main>
       </div>
 
@@ -304,7 +302,6 @@ export default function App() {
         onNavigate={setActiveTab}
         onOpenNote={handleOpenNote}
         onOpenAi={() => setAiOpen(true)}
-        onToggleMiniTray={() => setMiniTrayOpen((v) => !v)}
       />
 
       <AiDrawer
@@ -315,12 +312,6 @@ export default function App() {
           setAiOpen(false);
           setActiveTab("settings");
         }}
-      />
-
-      <MiniTrayPanel
-        open={miniTrayOpen}
-        onClose={() => setMiniTrayOpen(false)}
-        store={store}
       />
 
       {/* Global Undo Delete Toast */}

@@ -42,7 +42,7 @@ import { createId, getTodayISO } from "@shared/utils/date";
 import { createTranslator } from "@shared/i18n";
 
 function normalizePalette(palette: unknown): ColorPalette {
-  return isValidColorPalette(palette) ? palette : "porcelain";
+  return isValidColorPalette(palette) ? palette : "crimson";
 }
 
 export function useWorkspace() {

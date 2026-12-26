@@ -7,16 +7,12 @@ import {
   FileText,
   Flame,
   Globe,
-  Languages,
   Moon,
-  Palette,
-  PanelBottomOpen,
   Plus,
   Search,
   Sun,
 } from "lucide-react";
 import { DEFAULT_BOOKMARKS, DEFAULT_PROMPTS } from "@shared/api/seed";
-import { COLOR_PALETTES } from "@shared/theme/palettes";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { NavTab } from "@shared/types/workspace";
 
@@ -27,7 +23,6 @@ interface QuickLauncherProps {
   onNavigate: (tab: NavTab) => void;
   onOpenNote: (id: string) => void;
   onOpenAi: () => void;
-  onToggleMiniTray: () => void;
 }
 
 interface LauncherRow {
@@ -46,7 +41,6 @@ export function QuickLauncher({
   onNavigate,
   onOpenNote,
   onOpenAi,
-  onToggleMiniTray,
 }: QuickLauncherProps) {
   const { workspace, settings, locale, t } = store;
   const [query, setQuery] = useState("");
@@ -101,35 +95,6 @@ export function QuickLauncher({
         },
       },
       {
-        id: "act-palette",
-        group: "action",
-        label:
-          locale === "zh-CN"
-            ? "轮切下一套主题色（共 9 套精选风格）"
-            : "Cycle Color Palette (9 Curated Themes)",
-        icon: Palette,
-        run: () => {
-          const curIdx = COLOR_PALETTES.findIndex(
-            (p) => p.id === (settings.palette ?? "porcelain")
-          );
-          const next = COLOR_PALETTES[(curIdx + 1) % COLOR_PALETTES.length];
-          store.updateSettings({ palette: next.id });
-          onClose();
-        },
-      },
-      {
-        id: "act-locale",
-        group: "action",
-        label: t("actToggleLocale"),
-        icon: Languages,
-        run: () => {
-          store.updateSettings({
-            locale: locale === "zh-CN" ? "en-US" : "zh-CN",
-          });
-          onClose();
-        },
-      },
-      {
         id: "act-ai",
         group: "action",
         label: t("actOpenAi"),
@@ -137,16 +102,6 @@ export function QuickLauncher({
         run: () => {
           onClose();
           onOpenAi();
-        },
-      },
-      {
-        id: "act-tray",
-        group: "action",
-        label: t("actToggleTray"),
-        icon: PanelBottomOpen,
-        run: () => {
-          onToggleMiniTray();
-          onClose();
         },
       },
     ];
@@ -272,7 +227,7 @@ export function QuickLauncher({
     return q
       ? [...results.slice(0, 12), ...filteredActions]
       : [...pinnedRows.slice(0, 8), ...filteredActions, ...results.slice(pinnedRows.length, pinnedRows.length + 6)];
-  }, [query, workspace, settings.theme, locale, store, onNavigate, onOpenNote, onOpenAi, onToggleMiniTray, onClose, t]);
+  }, [query, workspace, settings.theme, locale, store, onNavigate, onOpenNote, onOpenAi, onClose, t]);
 
   useEffect(() => {
     if (!open) return;

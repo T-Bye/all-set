@@ -56,7 +56,7 @@ export function migrateWorkspaceSnapshot(
   const rawPalette = raw.settings?.palette;
   const safePalette = isValidColorPalette(rawPalette)
     ? rawPalette
-    : (DEFAULT_SETTINGS.palette ?? "porcelain");
+    : (DEFAULT_SETTINGS.palette ?? "crimson");
   const paletteNormalized = rawPalette !== undefined && rawPalette !== safePalette;
 
   const mergedSettings = {

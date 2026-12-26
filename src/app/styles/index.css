@@ -10,7 +10,8 @@
    5. everforest (森林抹茶 / Everforest) — Warm Parchment × Eye-Comfort Matcha Moss
    ========================================================================== */
 
-/* 1. Crimson Noir (朱砂玄墨 — Signature Obsidian & Cinnabar) */
+/* 1. Crimson Noir (朱砂玄墨 — Default Obsidian & Cinnabar) */
+:root,
 html[data-palette="crimson"] {
   color-scheme: light;
   --as-bg: #f8f6f3;
@@ -41,6 +42,7 @@ html[data-palette="crimson"] {
   --as-ochre-soft: #fbf3e2;
 }
 
+html.dark,
 html.dark[data-palette="crimson"] {
   color-scheme: dark;
   --as-bg: #0b0b0d;
@@ -71,8 +73,7 @@ html.dark[data-palette="crimson"] {
   --as-ochre-soft: rgba(229, 178, 84, 0.14);
 }
 
-/* 2. Porcelain (暖瓷松石 — Studio Paper Fallback & Default) */
-:root,
+/* 2. Porcelain (暖瓷松石 — Studio Paper) */
 html[data-palette="porcelain"] {
   color-scheme: light;
   --as-bg: #f7f5f0;
@@ -103,7 +104,6 @@ html[data-palette="porcelain"] {
   --as-ochre-soft: #fbf4e3;
 }
 
-html.dark,
 html.dark[data-palette="porcelain"] {
   color-scheme: dark;
   --as-bg: #101312;
@@ -350,6 +350,7 @@ html.dark {
 }
 
 /* Signature obsidian-crimson dark lighting refinement */
+html.dark,
 html.dark[data-palette="crimson"] {
   --as-nav-active-bg: rgba(229, 72, 77, 0.12);
   --as-nav-hover-bg: rgba(244, 242, 238, 0.045);
