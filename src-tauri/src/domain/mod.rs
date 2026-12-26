@@ -1,0 +1,200 @@
+use serde::{Deserialize, Serialize};
+
+pub const CURRENT_SCHEMA_VERSION: u32 = 3;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubTask {
+    pub id: String,
+    pub title: String,
+    pub completed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskItem {
+    pub id: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub status: String,
+    pub completed: bool,
+    pub priority: String,
+    pub due_date: Option<String>,
+    pub scheduled_time: Option<String>,
+    pub tags: Vec<String>,
+    pub subtasks: Vec<SubTask>,
+    pub linked_note_id: Option<String>,
+    #[serde(default)]
+    pub updated_at: Option<u64>,
+    #[serde(default)]
+    pub deleted_at: Option<u64>,
+    #[serde(default)]
+    pub device_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarEvent {
+    pub id: String,
+    pub title: String,
+    pub date: String,
+    pub start_time: String,
+    pub end_time: String,
+    pub color: String,
+    pub meeting_url: Option<String>,
+    pub linked_task_ids: Vec<String>,
+    pub linked_note_ids: Vec<String>,
+    #[serde(default)]
+    pub updated_at: Option<u64>,
+    #[serde(default)]
+    pub deleted_at: Option<u64>,
+    #[serde(default)]
+    pub device_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HabitItem {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+    pub completed_dates: Vec<String>,
+    #[serde(default)]
+    pub updated_at: Option<u64>,
+    #[serde(default)]
+    pub deleted_at: Option<u64>,
+    #[serde(default)]
+    pub device_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteFolder {
+    pub id: String,
+    pub name: String,
+    pub icon: String,
+    #[serde(default)]
+    pub updated_at: Option<u64>,
+    #[serde(default)]
+    pub deleted_at: Option<u64>,
+    #[serde(default)]
+    pub device_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteBlock {
+    pub id: String,
+    pub block_type: String,
+    pub content: String,
+    pub checked: Option<bool>,
+    pub linked_entity_id: Option<String>,
+    #[serde(default)]
+    pub updated_at: Option<u64>,
+    #[serde(default)]
+    pub deleted_at: Option<u64>,
+    #[serde(default)]
+    pub device_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotePage {
+    pub id: String,
+    pub icon: String,
+    pub title: String,
+    pub updated_at: String,
+    pub blocks: Vec<NoteBlock>,
+    #[serde(default)]
+    pub folder_id: Option<String>,
+    #[serde(default)]
+    pub is_favorite: Option<bool>,
+    #[serde(default)]
+    pub last_opened_at: Option<u64>,
+    #[serde(default)]
+    pub source_url: Option<String>,
+    #[serde(default)]
+    pub deleted_at: Option<u64>,
+    #[serde(default)]
+    pub device_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RssArticle {
+    pub id: String,
+    pub title: String,
+    pub link: String,
+    pub pub_date: String,
+    pub summary: String,
+    #[serde(default)]
+    pub read: bool,
+    #[serde(default)]
+    pub saved_note_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RssFeed {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+    pub category: String,
+    #[serde(default)]
+    pub last_fetched_at: Option<String>,
+    #[serde(default)]
+    pub items: Vec<RssArticle>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceSnapshot {
+    #[serde(default)]
+    pub schema_version: Option<u32>,
+    #[serde(default)]
+    pub device_id: Option<String>,
+    #[serde(default)]
+    pub last_modified_at: Option<u64>,
+    pub tasks: Vec<TaskItem>,
+    pub events: Vec<CalendarEvent>,
+    pub habits: Vec<HabitItem>,
+    pub notes: Vec<NotePage>,
+    #[serde(default)]
+    pub folders: Vec<NoteFolder>,
+    #[serde(default)]
+    pub rss_feeds: Vec<RssFeed>,
+    #[serde(default)]
+    pub settings: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppInfo {
+    pub name: String,
+    pub version: String,
+    pub platform: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageStatus {
+    pub schema_version: u32,
+    pub device_id: String,
+    pub backup_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClippedWebPage {
+    pub url: String,
+    pub title: String,
+    pub description: String,
+    pub paragraphs: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FetchedRssResult {
+    pub feed_title: String,
+    pub items: Vec<RssArticle>,
+}

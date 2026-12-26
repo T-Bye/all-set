@@ -1,0 +1,451 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import {
+  CURRENT_SCHEMA_VERSION,
+  type AppInfo,
+  type ClippedWebPage,
+  type FetchedRssResult,
+  type StorageStatus,
+  type WorkspaceSnapshot,
+} from "@shared/types/workspace";
+import {
+  createSeedWorkspace,
+  DEFAULT_FOLDERS,
+  DEFAULT_RSS_FEEDS,
+  DEFAULT_SETTINGS,
+  DEFAULT_SYNC_SETTINGS,
+} from "./seed";
+
+const STORAGE_KEY = "allset.workspace.v3";
+const LEGACY_KEYS = ["allset.workspace.v2", "allset.workspace.v1"];
+const DEVICE_ID_KEY = "allset.device_id";
+const BACKUP_PREFIX = "allset.backup.v";
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export function getOrCreateDeviceId(): string {
+  if (typeof window === "undefined") return "dev-local";
+  let id = localStorage.getItem(DEVICE_ID_KEY);
+  if (!id) {
+    id = `dev-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(DEVICE_ID_KEY, id);
+  }
+  return id;
+}
+
+export function migrateWorkspaceSnapshot(
+  raw: WorkspaceSnapshot,
+  deviceId: string = getOrCreateDeviceId()
+): { snapshot: WorkspaceSnapshot; migrated: boolean; fromVersion: number } {
+  const fromVersion = raw.schemaVersion ?? 1;
+  const now = Date.now();
+  const mergedSettings = {
+    ...DEFAULT_SETTINGS,
+    ...(raw.settings ?? {}),
+    palette: raw.settings?.palette ?? DEFAULT_SETTINGS.palette,
+    locale: raw.settings?.locale ?? DEFAULT_SETTINGS.locale,
+    ai: { ...DEFAULT_SETTINGS.ai, ...(raw.settings?.ai ?? {}) },
+    calendarSync: {
+      ...DEFAULT_SETTINGS.calendarSync,
+      ...(raw.settings?.calendarSync ?? {}),
+    },
+    sync: {
+      ...DEFAULT_SYNC_SETTINGS,
+      ...(raw.settings?.sync ?? {}),
+    },
+  };
+
+  const folders =
+    raw.folders && raw.folders.length > 0 ? raw.folders : DEFAULT_FOLDERS;
+  const rssFeeds =
+    raw.rssFeeds && raw.rssFeeds.length > 0 ? raw.rssFeeds : DEFAULT_RSS_FEEDS;
+
+  if (fromVersion >= CURRENT_SCHEMA_VERSION && raw.deviceId) {
+    return {
+      snapshot: { ...raw, folders, rssFeeds, settings: mergedSettings },
+      migrated: false,
+      fromVersion,
+    };
+  }
+
+  const migratedSnapshot: WorkspaceSnapshot = {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    deviceId: raw.deviceId ?? deviceId,
+    lastModifiedAt: raw.lastModifiedAt ?? now,
+    tasks: (raw.tasks ?? []).map((t) => ({
+      ...t,
+      updatedAt: t.updatedAt ?? now,
+      deletedAt: t.deletedAt ?? null,
+      deviceId: t.deviceId ?? deviceId,
+    })),
+    events: (raw.events ?? []).map((e) => ({
+      ...e,
+      updatedAt: e.updatedAt ?? now,
+      deletedAt: e.deletedAt ?? null,
+      deviceId: e.deviceId ?? deviceId,
+    })),
+    habits: (raw.habits ?? []).map((h) => ({
+      ...h,
+      updatedAt: h.updatedAt ?? now,
+      deletedAt: h.deletedAt ?? null,
+      deviceId: h.deviceId ?? deviceId,
+    })),
+    notes: (raw.notes ?? []).map((n, idx) => ({
+      ...n,
+      folderId: n.folderId ?? (idx === 0 ? "f-work" : "f-review"),
+      isFavorite: n.isFavorite ?? idx === 0,
+      lastOpenedAt: n.lastOpenedAt ?? now - idx * 60_000,
+      deletedAt: n.deletedAt ?? null,
+      deviceId: n.deviceId ?? deviceId,
+      blocks: (n.blocks ?? []).map((b) => ({
+        ...b,
+        updatedAt: b.updatedAt ?? now,
+        deletedAt: b.deletedAt ?? null,
+        deviceId: b.deviceId ?? deviceId,
+      })),
+    })),
+    folders,
+    rssFeeds,
+    settings: mergedSettings,
+  };
+
+  return { snapshot: migratedSnapshot, migrated: true, fromVersion };
+}
+
+export async function fetchAppInfo(): Promise<AppInfo> {
+  if (isTauriRuntime()) {
+    try {
+      const info = await invoke<Omit<AppInfo, "runtime">>("get_app_info");
+      return { ...info, runtime: "tauri" };
+    } catch {
+      // fallback
+    }
+  }
+  return {
+    name: "All Set",
+    version: "0.2.0",
+    platform: "web",
+    runtime: "web-preview",
+  };
+}
+
+export async function fetchStorageStatus(): Promise<StorageStatus> {
+  const deviceId = getOrCreateDeviceId();
+  if (isTauriRuntime()) {
+    try {
+      const status = await invoke<{
+        schemaVersion: number;
+        deviceId: string;
+        backupCount: number;
+      }>("get_storage_status");
+      return {
+        schemaVersion: status.schemaVersion,
+        deviceId: status.deviceId || deviceId,
+        storageBackend: "tauri-json",
+        backupCount: status.backupCount,
+      };
+    } catch {
+      // fallback
+    }
+  }
+  let backupCount = 0;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith(BACKUP_PREFIX)) backupCount++;
+  }
+  return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    deviceId,
+    storageBackend: "web-localstorage",
+    backupCount,
+  };
+}
+
+export async function loadWorkspace(): Promise<WorkspaceSnapshot> {
+  const deviceId = getOrCreateDeviceId();
+  if (isTauriRuntime()) {
+    try {
+      const data = await invoke<WorkspaceSnapshot | null>("load_workspace");
+      if (data) {
+        const { snapshot, migrated } = migrateWorkspaceSnapshot(data, deviceId);
+        if (migrated) await saveWorkspace(snapshot);
+        return snapshot;
+      }
+    } catch {
+      // seed
+    }
+  } else {
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ??
+      LEGACY_KEYS.map((k) => localStorage.getItem(k)).find(Boolean) ??
+      null;
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as WorkspaceSnapshot;
+        const { snapshot, migrated, fromVersion } = migrateWorkspaceSnapshot(
+          parsed,
+          deviceId
+        );
+        if (migrated) {
+          localStorage.setItem(`${BACKUP_PREFIX}${fromVersion}.${Date.now()}`, raw);
+          await saveWorkspace(snapshot);
+        }
+        return snapshot;
+      } catch {
+        // ignore corrupted
+      }
+    }
+  }
+
+  const seeded = createSeedWorkspace(deviceId);
+  await saveWorkspace(seeded);
+  return seeded;
+}
+
+export async function saveWorkspace(snapshot: WorkspaceSnapshot): Promise<void> {
+  const enriched: WorkspaceSnapshot = {
+    ...snapshot,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    deviceId: snapshot.deviceId ?? getOrCreateDeviceId(),
+    lastModifiedAt: Date.now(),
+  };
+
+  if (isTauriRuntime()) {
+    try {
+      await invoke("save_workspace", { snapshot: enriched });
+      return;
+    } catch {
+      // fallback
+    }
+  }
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(enriched));
+}
+
+/**
+ * 网页快速剪藏：桌面端通过 Rust reqwest 直拉无跨域限制；浏览器预览模式优雅降级。
+ */
+export async function clipWebpageUrl(url: string): Promise<{
+  page: ClippedWebPage;
+  fetchedLive: boolean;
+}> {
+  const normalized = /^https?:\/\//i.test(url.trim())
+    ? url.trim()
+    : `https://${url.trim()}`;
+
+  if (isTauriRuntime()) {
+    try {
+      const page = await invoke<ClippedWebPage>("clip_webpage", { url: normalized });
+      return { page, fetchedLive: true };
+    } catch {
+      // fall through
+    }
+  }
+
+  try {
+    const parsedUrl = new URL(normalized);
+    const slug = parsedUrl.pathname
+      .split("/")
+      .filter(Boolean)
+      .pop()
+      ?.replace(/[-_]/g, " ");
+    return {
+      page: {
+        url: normalized,
+        title: slug ? `${parsedUrl.hostname} · ${slug}` : parsedUrl.hostname,
+        description: `来自 ${parsedUrl.hostname} 的网页快速笔记`,
+        paragraphs: [],
+      },
+      fetchedLive: false,
+    };
+  } catch {
+    return {
+      page: {
+        url: normalized,
+        title: normalized,
+        description: "",
+        paragraphs: [],
+      },
+      fetchedLive: false,
+    };
+  }
+}
+
+/**
+ * RSS / Atom 订阅拉取：桌面端走 Rust 无跨域直拉并解析 XML；浏览器预览尝试 fetch 或优雅降级。
+ */
+export async function fetchRssUrl(url: string): Promise<{
+  result: FetchedRssResult | null;
+  fetchedLive: boolean;
+  error?: string;
+}> {
+  const normalized = /^https?:\/\//i.test(url.trim())
+    ? url.trim()
+    : `https://${url.trim()}`;
+
+  if (isTauriRuntime()) {
+    try {
+      const result = await invoke<FetchedRssResult>("fetch_rss_feed", {
+        url: normalized,
+      });
+      return { result, fetchedLive: true };
+    } catch (err) {
+      return {
+        result: null,
+        fetchedLive: false,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
+  return {
+    result: null,
+    fetchedLive: false,
+    error: "暂无新内容",
+  };
+}
+
+export interface SyncRunResponse {
+  ok: boolean;
+  merged?: WorkspaceSnapshot;
+  conflictsPreserved?: number;
+  message: string;
+}
+
+export async function listenQuickCapture(cb: () => void): Promise<() => void> {
+  if (!isTauriRuntime()) return () => {};
+  try {
+    const unlisten = await listen("allset:quick-capture", () => cb());
+    return unlisten;
+  } catch {
+    return () => {};
+  }
+}
+
+export async function runWebdavSync(params: {
+  snapshot: WorkspaceSnapshot;
+  endpoint: string;
+  username: string;
+  password: string;
+  keepCopy: boolean;
+}): Promise<SyncRunResponse> {
+  if (!isTauriRuntime()) {
+    return { ok: true, message: "配置已保存（请在桌面端执行实时 WebDAV 同步）" };
+  }
+  try {
+    const res = await invoke<{
+      merged: WorkspaceSnapshot;
+      conflictsPreserved: number;
+      message: string;
+    }>("run_webdav_sync", {
+      snapshot: params.snapshot,
+      endpoint: params.endpoint,
+      username: params.username,
+      password: params.password,
+      keepCopy: params.keepCopy,
+    });
+    return {
+      ok: true,
+      merged: res.merged,
+      conflictsPreserved: res.conflictsPreserved,
+      message: res.message,
+    };
+  } catch (err) {
+    const msg =
+      typeof err === "object" && err && "message" in err
+        ? String((err as { message: string }).message)
+        : String(err);
+    return { ok: false, message: msg };
+  }
+}
+
+export async function runFolderSync(params: {
+  snapshot: WorkspaceSnapshot;
+  folderPath: string;
+  keepCopy: boolean;
+}): Promise<SyncRunResponse> {
+  if (!isTauriRuntime()) {
+    return { ok: true, message: "路径已保存（请在桌面端执行文件夹同步）" };
+  }
+  try {
+    const res = await invoke<{
+      merged: WorkspaceSnapshot;
+      conflictsPreserved: number;
+      message: string;
+    }>("run_folder_sync", {
+      snapshot: params.snapshot,
+      folderPath: params.folderPath,
+      keepCopy: params.keepCopy,
+    });
+    return {
+      ok: true,
+      merged: res.merged,
+      conflictsPreserved: res.conflictsPreserved,
+      message: res.message,
+    };
+  } catch (err) {
+    const msg =
+      typeof err === "object" && err && "message" in err
+        ? String((err as { message: string }).message)
+        : String(err);
+    return { ok: false, message: msg };
+  }
+}
+
+export async function runCloudSync(params: {
+  snapshot: WorkspaceSnapshot;
+  endpoint: string;
+  token: string;
+}): Promise<SyncRunResponse> {
+  const base = params.endpoint.trim().replace(/\/+$/, "");
+  if (!base) {
+    return { ok: false, message: "请填写云同步服务地址" };
+  }
+  try {
+    const pushRes = await fetch(`${base}/v1/sync/push`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(params.token ? { Authorization: `Bearer ${params.token}` } : {}),
+      },
+      body: JSON.stringify({
+        deviceId: params.snapshot.deviceId ?? getOrCreateDeviceId(),
+        snapshot: params.snapshot,
+      }),
+    });
+    if (!pushRes.ok) {
+      return { ok: false, message: `云同步返回 HTTP ${pushRes.status}` };
+    }
+    return { ok: true, message: "云同步成功" };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : "云同步连接失败",
+    };
+  }
+}
+
+export function exportEventsToICS(snapshot: WorkspaceSnapshot): string {
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//All Set//Planner//CN",
+  ];
+  for (const ev of snapshot.events) {
+    const dateCompact = ev.date.replaceAll("-", "");
+    const startCompact = ev.startTime.replaceAll(":", "") + "00";
+    const endCompact = ev.endTime.replaceAll(":", "") + "00";
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${ev.id}@allset.app`,
+      `DTSTART:${dateCompact}T${startCompact}`,
+      `DTEND:${dateCompact}T${endCompact}`,
+      `SUMMARY:${ev.title}`,
+      ...(ev.meetingUrl ? [`URL:${ev.meetingUrl}`] : []),
+      "END:VEVENT"
+    );
+  }
+  lines.push("END:VCALENDAR");
+  return lines.join("\r\n");
+}

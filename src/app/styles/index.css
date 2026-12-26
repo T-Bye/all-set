@@ -1,0 +1,645 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   All Set Multi-Palette Design System (4 Palettes × Light & Dark = 8 Styles)
+   1. porcelain (暖瓷松石) — Warm Porcelain × Deep Pine Teal × Terracotta
+   2. dopamine  (多巴胺)   — Electric Berry × Sunset Mango × Mint Pop
+   3. oriental  (东方雅韵) — Song Celadon × Cinnabar Red × Bamboo Ink
+   4. pioneer   (先锋)     — Swiss Klein Blue / Acid Lime × Industrial Signal
+   ========================================================================== */
+
+/* 1. Default: Porcelain (暖瓷松石) */
+:root,
+html[data-palette="porcelain"] {
+  color-scheme: light;
+  --as-bg: #f6f4ef;
+  --as-surface: #fffefb;
+  --as-surface-subtle: #efece4;
+  --as-surface-hover: #eae6dc;
+  --as-border: #e5e0d5;
+  --as-border-strong: #d5cebf;
+
+  --as-ink: #1c1b18;
+  --as-ink-secondary: #5c584f;
+  --as-ink-muted: #8c867a;
+
+  --as-accent: #0f6e6e;
+  --as-accent-hover: #0b5757;
+  --as-accent-soft: #e3f2f1;
+  --as-accent-border: #b5dedb;
+  --as-accent-fg: #ffffff;
+
+  --as-warm: #c85a32;
+  --as-warm-soft: #faeae3;
+  --as-warm-border: #f0c9b8;
+
+  --as-sage: #2e7d5b;
+  --as-sage-soft: #e5f4ec;
+  --as-ochre: #b57a1c;
+  --as-ochre-soft: #fbf2de;
+}
+
+html.dark,
+html.dark[data-palette="porcelain"] {
+  color-scheme: dark;
+  --as-bg: #101312;
+  --as-surface: #171b1a;
+  --as-surface-subtle: #1f2423;
+  --as-surface-hover: #262c2a;
+  --as-border: #272d2b;
+  --as-border-strong: #353d3a;
+
+  --as-ink: #f2efe9;
+  --as-ink-secondary: #c2bfb5;
+  --as-ink-muted: #8a887f;
+
+  --as-accent: #2bb3a3;
+  --as-accent-hover: #229c8e;
+  --as-accent-soft: rgba(43, 179, 163, 0.16);
+  --as-accent-border: rgba(43, 179, 163, 0.36);
+  --as-accent-fg: #091615;
+
+  --as-warm: #e87a54;
+  --as-warm-soft: rgba(232, 122, 84, 0.16);
+  --as-warm-border: rgba(232, 122, 84, 0.34);
+
+  --as-sage: #4cc38a;
+  --as-sage-soft: rgba(76, 195, 138, 0.15);
+  --as-ochre: #e5a93c;
+  --as-ochre-soft: rgba(229, 169, 60, 0.15);
+}
+
+/* 2. Dopamine (多巴胺) */
+html[data-palette="dopamine"] {
+  color-scheme: light;
+  --as-bg: #fff9f2;
+  --as-surface: #ffffff;
+  --as-surface-subtle: #fdf0e6;
+  --as-surface-hover: #fae4d4;
+  --as-border: #f2dccb;
+  --as-border-strong: #e6c6af;
+
+  --as-ink: #241526;
+  --as-ink-secondary: #684c66;
+  --as-ink-muted: #9c7f99;
+
+  --as-accent: #e11d6d;
+  --as-accent-hover: #be185d;
+  --as-accent-soft: #ffe6f0;
+  --as-accent-border: #fbb8d4;
+  --as-accent-fg: #ffffff;
+
+  --as-warm: #f97316;
+  --as-warm-soft: #ffedd5;
+  --as-warm-border: #fdba74;
+
+  --as-sage: #059669;
+  --as-sage-soft: #d1fae5;
+  --as-ochre: #d97706;
+  --as-ochre-soft: #fef3c7;
+}
+
+html.dark[data-palette="dopamine"] {
+  color-scheme: dark;
+  --as-bg: #130e1c;
+  --as-surface: #1b1528;
+  --as-surface-subtle: #251d36;
+  --as-surface-hover: #2f2545;
+  --as-border: #33284a;
+  --as-border-strong: #463766;
+
+  --as-ink: #fdf2f8;
+  --as-ink-secondary: #d4bfd9;
+  --as-ink-muted: #9880a3;
+
+  --as-accent: #ff4d94;
+  --as-accent-hover: #f4327f;
+  --as-accent-soft: rgba(255, 77, 148, 0.18);
+  --as-accent-border: rgba(255, 77, 148, 0.42);
+  --as-accent-fg: #1d0611;
+
+  --as-warm: #ff9f1c;
+  --as-warm-soft: rgba(255, 159, 28, 0.18);
+  --as-warm-border: rgba(255, 159, 28, 0.4);
+
+  --as-sage: #34d399;
+  --as-sage-soft: rgba(52, 211, 153, 0.16);
+  --as-ochre: #facc15;
+  --as-ochre-soft: rgba(250, 204, 21, 0.16);
+}
+
+/* 3. Oriental Elegance (东方雅韵 — 宣纸 · 官窑青黛 · 朱砂 · 竹青) */
+html[data-palette="oriental"] {
+  color-scheme: light;
+  --as-bg: #f4efe4;
+  --as-surface: #fcf9f1;
+  --as-surface-subtle: #ebe3d3;
+  --as-surface-hover: #e2d8c5;
+  --as-border: #ddd2be;
+  --as-border-strong: #c9bba1;
+
+  --as-ink: #231e19;
+  --as-ink-secondary: #5c5347;
+  --as-ink-muted: #8c8070;
+
+  --as-accent: #2f5d62;
+  --as-accent-hover: #22464a;
+  --as-accent-soft: #e2ecea;
+  --as-accent-border: #b3ccc8;
+  --as-accent-fg: #fbf8f1;
+
+  --as-warm: #b83b2e;
+  --as-warm-soft: #f8e5e2;
+  --as-warm-border: #e5b7b1;
+
+  --as-sage: #4a7c59;
+  --as-sage-soft: #e4efe7;
+  --as-ochre: #b5842a;
+  --as-ochre-soft: #f6edd8;
+}
+
+html.dark[data-palette="oriental"] {
+  color-scheme: dark;
+  --as-bg: #141210;
+  --as-surface: #1d1a16;
+  --as-surface-subtle: #26221d;
+  --as-surface-hover: #302b24;
+  --as-border: #332d26;
+  --as-border-strong: #463e34;
+
+  --as-ink: #f0e8da;
+  --as-ink-secondary: #c2b6a3;
+  --as-ink-muted: #8f8270;
+
+  --as-accent: #6fa8a5;
+  --as-accent-hover: #5b9491;
+  --as-accent-soft: rgba(111, 168, 165, 0.16);
+  --as-accent-border: rgba(111, 168, 165, 0.36);
+  --as-accent-fg: #0e1818;
+
+  --as-warm: #df6252;
+  --as-warm-soft: rgba(223, 98, 82, 0.17);
+  --as-warm-border: rgba(223, 98, 82, 0.36);
+
+  --as-sage: #74b086;
+  --as-sage-soft: rgba(116, 176, 134, 0.16);
+  --as-ochre: #d9a74a;
+  --as-ochre-soft: rgba(217, 167, 74, 0.16);
+}
+
+/* 4. Pioneer / Avant-Garde (先锋 — 国际克莱因蓝 / 暗夜酸绿 × 工业信号橙红) */
+html[data-palette="pioneer"] {
+  color-scheme: light;
+  --as-bg: #f1f4f8;
+  --as-surface: #ffffff;
+  --as-surface-subtle: #e5ebf2;
+  --as-surface-hover: #d8e1ec;
+  --as-border: #d2dce7;
+  --as-border-strong: #b4c3d4;
+
+  --as-ink: #0b0f17;
+  --as-ink-secondary: #435063;
+  --as-ink-muted: #768599;
+
+  --as-accent: #1d4ed8;
+  --as-accent-hover: #1e40af;
+  --as-accent-soft: #dbeafe;
+  --as-accent-border: #93c5fd;
+  --as-accent-fg: #ffffff;
+
+  --as-warm: #ff3d00;
+  --as-warm-soft: #ffe6de;
+  --as-warm-border: #ffb39c;
+
+  --as-sage: #0891b2;
+  --as-sage-soft: #cffafe;
+  --as-ochre: #ca8a04;
+  --as-ochre-soft: #fef9c3;
+}
+
+html.dark[data-palette="pioneer"] {
+  color-scheme: dark;
+  --as-bg: #080a0e;
+  --as-surface: #11151d;
+  --as-surface-subtle: #191f2b;
+  --as-surface-hover: #222b3a;
+  --as-border: #232c3b;
+  --as-border-strong: #344157;
+
+  --as-ink: #f4f7fb;
+  --as-ink-secondary: #b4c0d1;
+  --as-ink-muted: #79879e;
+
+  --as-accent: #b4ff39;
+  --as-accent-hover: #9ce622;
+  --as-accent-soft: rgba(180, 255, 57, 0.14);
+  --as-accent-border: rgba(180, 255, 57, 0.36);
+  --as-accent-fg: #090e04;
+
+  --as-warm: #ff5c2b;
+  --as-warm-soft: rgba(255, 92, 43, 0.18);
+  --as-warm-border: rgba(255, 92, 43, 0.4);
+
+  --as-sage: #22d3ee;
+  --as-sage-soft: rgba(34, 211, 238, 0.15);
+  --as-ochre: #facc15;
+  --as-ochre-soft: rgba(250, 204, 21, 0.15);
+}
+
+/* 5. Graphite (极简石墨 — Linear / Things 3 零干扰纯黑白灰) */
+html[data-palette="graphite"] {
+  color-scheme: light;
+  --as-bg: #f7f7f8;
+  --as-surface: #ffffff;
+  --as-surface-subtle: #ededf0;
+  --as-surface-hover: #e4e4e9;
+  --as-border: #e4e4e7;
+  --as-border-strong: #d0d0d7;
+
+  --as-ink: #111114;
+  --as-ink-secondary: #52525b;
+  --as-ink-muted: #8a8a95;
+
+  --as-accent: #18181b;
+  --as-accent-hover: #2c2c33;
+  --as-accent-soft: #ededf2;
+  --as-accent-border: #d4d4dc;
+  --as-accent-fg: #ffffff;
+
+  --as-warm: #5e6ad2;
+  --as-warm-soft: #eceefc;
+  --as-warm-border: #c9cdf5;
+
+  --as-sage: #10b981;
+  --as-sage-soft: #e6f7f1;
+  --as-ochre: #d97706;
+  --as-ochre-soft: #fef3c7;
+}
+
+html.dark[data-palette="graphite"] {
+  color-scheme: dark;
+  --as-bg: #0c0d10;
+  --as-surface: #14151a;
+  --as-surface-subtle: #1c1e26;
+  --as-surface-hover: #252833;
+  --as-border: #252730;
+  --as-border-strong: #353846;
+
+  --as-ink: #f4f4f6;
+  --as-ink-secondary: #a8aab8;
+  --as-ink-muted: #727585;
+
+  --as-accent: #6c79e0;
+  --as-accent-hover: #5b68d2;
+  --as-accent-soft: rgba(108, 121, 224, 0.17);
+  --as-accent-border: rgba(108, 121, 224, 0.38);
+  --as-accent-fg: #ffffff;
+
+  --as-warm: #f59e0b;
+  --as-warm-soft: rgba(245, 158, 11, 0.16);
+  --as-warm-border: rgba(245, 158, 11, 0.34);
+
+  --as-sage: #34d399;
+  --as-sage-soft: rgba(52, 211, 153, 0.15);
+  --as-ochre: #fbbf24;
+  --as-ochre-soft: rgba(251, 191, 36, 0.15);
+}
+
+/* 6. Catppuccin (Latte 浅色 / Mocha 深色) */
+html[data-palette="catppuccin"] {
+  color-scheme: light;
+  --as-bg: #eff1f5;
+  --as-surface: #ffffff;
+  --as-surface-subtle: #e6e9ef;
+  --as-surface-hover: #dce0e8;
+  --as-border: #ccd0da;
+  --as-border-strong: #bcc0cc;
+
+  --as-ink: #4c4f69;
+  --as-ink-secondary: #6c6f85;
+  --as-ink-muted: #8c8fa1;
+
+  --as-accent: #8839ef;
+  --as-accent-hover: #722bd4;
+  --as-accent-soft: #f3e8ff;
+  --as-accent-border: #d8b4fe;
+  --as-accent-fg: #ffffff;
+
+  --as-warm: #fe640b;
+  --as-warm-soft: #ffedd5;
+  --as-warm-border: #fdba74;
+
+  --as-sage: #40a02b;
+  --as-sage-soft: #e6f5e3;
+  --as-ochre: #df8e1d;
+  --as-ochre-soft: #fcf1df;
+}
+
+html.dark[data-palette="catppuccin"] {
+  color-scheme: dark;
+  --as-bg: #181825;
+  --as-surface: #1e1e2e;
+  --as-surface-subtle: #27273b;
+  --as-surface-hover: #313244;
+  --as-border: #313244;
+  --as-border-strong: #45475a;
+
+  --as-ink: #cdd6f4;
+  --as-ink-secondary: #a6adc8;
+  --as-ink-muted: #7f849c;
+
+  --as-accent: #cba6f7;
+  --as-accent-hover: #b48ef0;
+  --as-accent-soft: rgba(203, 166, 247, 0.16);
+  --as-accent-border: rgba(203, 166, 247, 0.36);
+  --as-accent-fg: #181825;
+
+  --as-warm: #fab387;
+  --as-warm-soft: rgba(250, 179, 135, 0.16);
+  --as-warm-border: rgba(250, 179, 135, 0.35);
+
+  --as-sage: #a6e3a1;
+  --as-sage-soft: rgba(166, 227, 161, 0.15);
+  --as-ochre: #f9e2af;
+  --as-ochre-soft: rgba(249, 226, 175, 0.15);
+}
+
+/* 7. Nord (北欧极光 — Snow Storm 浅色 / Polar Night 深色) */
+html[data-palette="nord"] {
+  color-scheme: light;
+  --as-bg: #eceff4;
+  --as-surface: #f8fafc;
+  --as-surface-subtle: #e5e9f0;
+  --as-surface-hover: #d8dee9;
+  --as-border: #d8dee9;
+  --as-border-strong: #c2cbd9;
+
+  --as-ink: #2e3440;
+  --as-ink-secondary: #4c566a;
+  --as-ink-muted: #7b88a1;
+
+  --as-accent: #5e81ac;
+  --as-accent-hover: #4c6e98;
+  --as-accent-soft: #e3ecf5;
+  --as-accent-border: #bdd0e6;
+  --as-accent-fg: #ffffff;
+
+  --as-warm: #d08770;
+  --as-warm-soft: #f7eae5;
+  --as-warm-border: #e6c3b6;
+
+  --as-sage: #6a8d59;
+  --as-sage-soft: #e8f1e4;
+  --as-ochre: #c29747;
+  --as-ochre-soft: #f7f0df;
+}
+
+html.dark[data-palette="nord"] {
+  color-scheme: dark;
+  --as-bg: #242933;
+  --as-surface: #2e3440;
+  --as-surface-subtle: #3b4252;
+  --as-surface-hover: #434c5e;
+  --as-border: #3b4252;
+  --as-border-strong: #4c566a;
+
+  --as-ink: #eceff4;
+  --as-ink-secondary: #d8dee9;
+  --as-ink-muted: #9aa7bd;
+
+  --as-accent: #88c0d0;
+  --as-accent-hover: #74b0c2;
+  --as-accent-soft: rgba(136, 192, 208, 0.16);
+  --as-accent-border: rgba(136, 192, 208, 0.36);
+  --as-accent-fg: #1d242e;
+
+  --as-warm: #d08770;
+  --as-warm-soft: rgba(208, 135, 112, 0.18);
+  --as-warm-border: rgba(208, 135, 112, 0.38);
+
+  --as-sage: #a3be8c;
+  --as-sage-soft: rgba(163, 190, 140, 0.16);
+  --as-ochre: #ebcb8b;
+  --as-ochre-soft: rgba(235, 203, 139, 0.16);
+}
+
+/* 8. Everforest (森林抹茶 — 极致柔和护眼) */
+html[data-palette="everforest"] {
+  color-scheme: light;
+  --as-bg: #f8f5e4;
+  --as-surface: #fdfbf0;
+  --as-surface-subtle: #efebd4;
+  --as-surface-hover: #e6e0c5;
+  --as-border: #e0dabf;
+  --as-border-strong: #ccc4a4;
+
+  --as-ink: #3c474d;
+  --as-ink-secondary: #5c6a72;
+  --as-ink-muted: #829181;
+
+  --as-accent: #5f8c3d;
+  --as-accent-hover: #4d7330;
+  --as-accent-soft: #eaf2e1;
+  --as-accent-border: #c5dab1;
+  --as-accent-fg: #ffffff;
+
+  --as-warm: #d6683a;
+  --as-warm-soft: #faeae2;
+  --as-warm-border: #eac4b2;
+
+  --as-sage: #35a77c;
+  --as-sage-soft: #e2f5ed;
+  --as-ochre: #dfa000;
+  --as-ochre-soft: #fbf2d4;
+}
+
+html.dark[data-palette="everforest"] {
+  color-scheme: dark;
+  --as-bg: #1e2326;
+  --as-surface: #272e33;
+  --as-surface-subtle: #313a40;
+  --as-surface-hover: #3a454c;
+  --as-border: #374145;
+  --as-border-strong: #49555b;
+
+  --as-ink: #d3c6aa;
+  --as-ink-secondary: #a8a08c;
+  --as-ink-muted: #7f8c85;
+
+  --as-accent: #a7c080;
+  --as-accent-hover: #94b06b;
+  --as-accent-soft: rgba(167, 192, 128, 0.16);
+  --as-accent-border: rgba(167, 192, 128, 0.36);
+  --as-accent-fg: #1b2218;
+
+  --as-warm: #e69875;
+  --as-warm-soft: rgba(230, 152, 117, 0.17);
+  --as-warm-border: rgba(230, 152, 117, 0.36);
+
+  --as-sage: #83c092;
+  --as-sage-soft: rgba(131, 192, 146, 0.16);
+  --as-ochre: #dbbc7f;
+  --as-ochre-soft: rgba(219, 188, 127, 0.16);
+}
+
+/* 9. Rosé Pine (玫瑰松木 — Dawn 浅色 / Main 深色) */
+html[data-palette="rosepine"] {
+  color-scheme: light;
+  --as-bg: #faf4ed;
+  --as-surface: #fffaf3;
+  --as-surface-subtle: #f2e9e1;
+  --as-surface-hover: #eae0d6;
+  --as-border: #e4d8cd;
+  --as-border-strong: #d1c2b4;
+
+  --as-ink: #575279;
+  --as-ink-secondary: #797593;
+  --as-ink-muted: #9893a5;
+
+  --as-accent: #b4637a;
+  --as-accent-hover: #9c4f65;
+  --as-accent-soft: #f9e8ed;
+  --as-accent-border: #e6bec9;
+  --as-accent-fg: #ffffff;
+
+  --as-warm: #ea9d34;
+  --as-warm-soft: #fdf2e1;
+  --as-warm-border: #f2d4a7;
+
+  --as-sage: #286983;
+  --as-sage-soft: #e3f0f5;
+  --as-ochre: #907aa9;
+  --as-ochre-soft: #f0eaf7;
+}
+
+html.dark[data-palette="rosepine"] {
+  color-scheme: dark;
+  --as-bg: #191724;
+  --as-surface: #1f1d2e;
+  --as-surface-subtle: #26233a;
+  --as-surface-hover: #302c47;
+  --as-border: #2e2a44;
+  --as-border-strong: #423d5e;
+
+  --as-ink: #e0def4;
+  --as-ink-secondary: #b5b1cc;
+  --as-ink-muted: #908caa;
+
+  --as-accent: #ebbcba;
+  --as-accent-hover: #dfa5a3;
+  --as-accent-soft: rgba(235, 188, 186, 0.16);
+  --as-accent-border: rgba(235, 188, 186, 0.36);
+  --as-accent-fg: #191724;
+
+  --as-warm: #f6c177;
+  --as-warm-soft: rgba(246, 193, 119, 0.16);
+  --as-warm-border: rgba(246, 193, 119, 0.35);
+
+  --as-sage: #9ccfd8;
+  --as-sage-soft: rgba(156, 207, 216, 0.16);
+  --as-ochre: #c4a7e7;
+  --as-ochre-soft: rgba(196, 167, 231, 0.16);
+}
+
+body {
+  margin: 0;
+  background-color: var(--as-bg);
+  color: var(--as-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  color: inherit;
+}
+
+option {
+  background-color: var(--as-surface);
+  color: var(--as-ink);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Unified surface & control primitives */
+.as-canvas {
+  background-color: var(--as-bg);
+  color: var(--as-ink);
+}
+
+.as-card {
+  background-color: var(--as-surface);
+  color: var(--as-ink);
+  border: 1px solid var(--as-border);
+  box-shadow: 0 1px 2px rgba(28, 27, 24, 0.04);
+}
+
+.dark .as-card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+.as-subtle {
+  background-color: var(--as-surface-subtle);
+}
+
+.as-btn-primary {
+  background-color: var(--as-accent);
+  color: var(--as-accent-fg);
+  transition: background-color 150ms ease, transform 120ms ease;
+}
+
+.as-btn-primary:hover {
+  background-color: var(--as-accent-hover);
+}
+
+.as-btn-ghost {
+  background-color: transparent;
+  color: var(--as-ink-secondary);
+  border: 1px solid var(--as-border);
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.as-btn-ghost:hover {
+  background-color: var(--as-surface-subtle);
+  color: var(--as-ink);
+  border-color: var(--as-border-strong);
+}
+
+.as-input {
+  background-color: var(--as-surface-subtle);
+  border: 1px solid var(--as-border);
+  color: var(--as-ink);
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.as-input::placeholder {
+  color: var(--as-ink-muted);
+}
+
+.as-input:focus {
+  outline: none;
+  background-color: var(--as-surface);
+  border-color: var(--as-accent);
+  box-shadow: 0 0 0 3px var(--as-accent-soft);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--as-border-strong);
+  border-radius: 9999px;
+}

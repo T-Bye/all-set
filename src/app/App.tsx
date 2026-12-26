@@ -1,0 +1,217 @@
+import { useEffect, useState } from "react";
+import { Bot, Moon, Plus, Sun } from "lucide-react";
+import { Sidebar } from "@app/components/Sidebar";
+import { MiniTrayPanel } from "@app/components/MiniTrayPanel";
+import { TodayView } from "@features/today/TodayView";
+import { CalendarView } from "@features/calendar/CalendarView";
+import { TasksView } from "@features/tasks/TasksView";
+import { HabitsView } from "@features/habits/HabitsView";
+import { NotesView } from "@features/notes/NotesView";
+import { RssView } from "@features/rss/RssView";
+import { QuickLauncher } from "@features/quick-launcher/QuickLauncher";
+import { AiDrawer } from "@features/ai-assistant/AiDrawer";
+import { SettingsView } from "@features/settings/SettingsView";
+import { useWorkspace } from "@shared/stores/useWorkspace";
+import { listenQuickCapture } from "@shared/api/tauriBridge";
+import type { I18nKey } from "@shared/i18n";
+import type { NavTab } from "@shared/types/workspace";
+
+const TAB_TITLE_KEYS: Record<NavTab, I18nKey> = {
+  today: "navToday",
+  calendar: "navCalendar",
+  tasks: "navTasks",
+  habits: "navHabits",
+  notes: "navNotes",
+  rss: "navRss",
+  settings: "navSettings",
+};
+
+export default function App() {
+  const store = useWorkspace();
+  const { t } = store;
+  const [activeTab, setActiveTab] = useState<NavTab>("today");
+  const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
+  const [quickTaskInput, setQuickTaskInput] = useState("");
+  const [launcherOpen, setLauncherOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [miniTrayOpen, setMiniTrayOpen] = useState(false);
+
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    void listenQuickCapture(() => setLauncherOpen(true)).then((fn) => {
+      cleanup = fn;
+    });
+    return () => cleanup?.();
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") ||
+        (e.altKey && e.code === "Space")
+      ) {
+        e.preventDefault();
+        setLauncherOpen((prev) => !prev);
+      } else if (e.key === "Escape") {
+        setLauncherOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const handleOpenNote = (noteId: string) => {
+    setActiveNoteId(noteId);
+    setActiveTab("notes");
+  };
+
+  const handleQuickAdd = () => {
+    if (!quickTaskInput.trim()) return;
+    store.addTask({ title: quickTaskInput.trim(), priority: "medium" });
+    setQuickTaskInput("");
+  };
+
+  const toggleTheme = () => {
+    store.updateSettings({
+      theme: store.settings.theme === "dark" ? "light" : "dark",
+    });
+  };
+
+  return (
+    <div className="as-canvas flex h-screen w-screen overflow-hidden">
+      <Sidebar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        store={store}
+        onOpenLauncher={() => setLauncherOpen(true)}
+        onToggleMiniTray={() => setMiniTrayOpen((v) => !v)}
+        miniTrayOpen={miniTrayOpen}
+      />
+
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Ultra-clean distraction-free header */}
+        <header
+          className="flex shrink-0 items-center justify-between gap-4 border-b px-6 py-3"
+          style={{
+            backgroundColor: "var(--as-surface)",
+            borderColor: "var(--as-border)",
+          }}
+        >
+          <h2 className="truncate text-base font-semibold">
+            {t(TAB_TITLE_KEYS[activeTab])}
+          </h2>
+
+          <div className="flex items-center gap-2">
+            <div className="hidden items-center gap-1.5 md:flex">
+              <input
+                data-testid="header-quick-task-input"
+                value={quickTaskInput}
+                onChange={(e) => setQuickTaskInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleQuickAdd()}
+                placeholder={t("quickAddPlaceholder")}
+                className="as-input w-56 rounded-xl px-3 py-1.5 text-sm"
+              />
+              <button
+                type="button"
+                data-testid="header-quick-task-btn"
+                onClick={handleQuickAdd}
+                className="as-btn-primary flex items-center gap-1 rounded-xl px-3 py-1.5 text-sm font-medium"
+              >
+                <Plus className="h-4 w-4" />
+                <span>{t("add")}</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              data-testid="header-theme-btn"
+              onClick={toggleTheme}
+              title={t("switchThemeTitle")}
+              className="as-btn-ghost rounded-xl p-2"
+            >
+              {store.settings.theme === "dark" ? (
+                <Sun className="h-4 w-4" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              data-testid="header-ai-btn"
+              onClick={() => setAiOpen(true)}
+              style={{
+                backgroundColor: "var(--as-warm-soft)",
+                borderColor: "var(--as-warm-border)",
+                color: "var(--as-warm)",
+              }}
+              className="flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm font-medium transition hover:opacity-90"
+            >
+              <Bot className="h-4 w-4" />
+              <span>{t("aiAssistant")}</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 overflow-y-auto p-6">
+          {activeTab === "today" && (
+            <TodayView
+              store={store}
+              onNavigate={setActiveTab}
+              onOpenNote={handleOpenNote}
+            />
+          )}
+          {activeTab === "calendar" && (
+            <CalendarView
+              store={store}
+              onOpenNote={handleOpenNote}
+              onNavigate={setActiveTab}
+            />
+          )}
+          {activeTab === "tasks" && (
+            <TasksView store={store} onOpenNote={handleOpenNote} />
+          )}
+          {activeTab === "habits" && <HabitsView store={store} />}
+          {activeTab === "notes" && (
+            <NotesView
+              store={store}
+              activeNoteId={activeNoteId}
+              onSelectNote={setActiveNoteId}
+              onNavigate={setActiveTab}
+            />
+          )}
+          {activeTab === "rss" && (
+            <RssView store={store} onOpenNote={handleOpenNote} />
+          )}
+          {activeTab === "settings" && <SettingsView store={store} />}
+        </main>
+      </div>
+
+      <QuickLauncher
+        open={launcherOpen}
+        onClose={() => setLauncherOpen(false)}
+        store={store}
+        onNavigate={setActiveTab}
+        onOpenNote={handleOpenNote}
+        onOpenAi={() => setAiOpen(true)}
+        onToggleMiniTray={() => setMiniTrayOpen((v) => !v)}
+      />
+
+      <AiDrawer
+        open={aiOpen}
+        onClose={() => setAiOpen(false)}
+        store={store}
+        onOpenSettings={() => {
+          setAiOpen(false);
+          setActiveTab("settings");
+        }}
+      />
+
+      <MiniTrayPanel
+        open={miniTrayOpen}
+        onClose={() => setMiniTrayOpen(false)}
+        store={store}
+      />
+    </div>
+  );
+}

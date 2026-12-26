@@ -1,0 +1,447 @@
+import { useMemo, useState } from "react";
+import {
+  BookmarkPlus,
+  Check,
+  ExternalLink,
+  FileText,
+  ListPlus,
+  Plus,
+  RefreshCw,
+  Rss,
+  Trash2,
+} from "lucide-react";
+import { DEFAULT_RSS_FEEDS } from "@shared/api/seed";
+import type { WorkspaceStore } from "@shared/stores/useWorkspace";
+import type { RssArticle } from "@shared/types/workspace";
+
+interface RssViewProps {
+  store: WorkspaceStore;
+  onOpenNote: (noteId: string) => void;
+}
+
+const QUICK_FEEDS = [
+  { titleZh: "Hacker News", titleEn: "Hacker News", url: "https://hnrss.org/frontpage" },
+  { titleZh: "阮一峰博客", titleEn: "Rust Blog", url: "https://www.ruanyifeng.com/blog/atom.xml", urlEn: "https://blog.rust-lang.org/feed.xml" },
+  { titleZh: "The Verge", titleEn: "The Verge", url: "https://www.theverge.com/rss/index.xml" },
+];
+
+export function RssView({ store, onOpenNote }: RssViewProps) {
+  const { workspace, locale } = store;
+  const feeds = workspace.rssFeeds ?? DEFAULT_RSS_FEEDS;
+  const isZh = locale === "zh-CN";
+
+  const [selectedFeedId, setSelectedFeedId] = useState<string>("all");
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [feedUrl, setFeedUrl] = useState("");
+  const [feedTitle, setFeedTitle] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [refreshingId, setRefreshingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [taskAddedIds, setTaskAddedIds] = useState<Set<string>>(() => new Set());
+
+  const flash = (msg: string) => {
+    setNotice(msg);
+    window.setTimeout(() => setNotice(null), 3200);
+  };
+
+  const articles = useMemo(() => {
+    const list: { feedId: string; feedTitle: string; article: RssArticle }[] = [];
+    for (const f of feeds) {
+      if (selectedFeedId !== "all" && f.id !== selectedFeedId) continue;
+      for (const art of f.items) {
+        if (unreadOnly && art.read) continue;
+        list.push({ feedId: f.id, feedTitle: f.title, article: art });
+      }
+    }
+    return list;
+  }, [feeds, selectedFeedId, unreadOnly]);
+
+  const totalUnread = useMemo(
+    () =>
+      feeds.reduce(
+        (sum, f) => sum + f.items.filter((a) => !a.read).length,
+        0
+      ),
+    [feeds]
+  );
+
+  const handleAddFeed = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!feedUrl.trim() || loading) return;
+    setLoading(true);
+    try {
+      const res = await store.addRssFeed(feedUrl.trim(), feedTitle.trim() || undefined);
+      setFeedUrl("");
+      setFeedTitle("");
+      setSelectedFeedId(res.feed.id);
+      flash(
+        isZh
+          ? `已订阅「${res.feed.title}」`
+          : `Subscribed to ${res.feed.title}`
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRefresh = async (feedId: string) => {
+    setRefreshingId(feedId);
+    try {
+      const res = await store.refreshRssFeed(feedId);
+      flash(
+        res.fetchedLive
+          ? isZh
+            ? "订阅源已刷新最新文章"
+            : "Feed refreshed"
+          : res.error ?? (isZh ? "刷新未获取到新内容" : "No new entries")
+      );
+    } finally {
+      setRefreshingId(null);
+    }
+  };
+
+  const handleSaveToNote = (feedId: string, article: RssArticle) => {
+    store.saveRssArticleToNote(feedId, article);
+    flash(isZh ? "已存为笔记" : "Saved to Notes");
+  };
+
+  const handleAddToTask = (feedId: string, article: RssArticle) => {
+    if (taskAddedIds.has(article.id)) return;
+    store.addTask({
+      title: `${isZh ? "阅读：" : "Read: "}${article.title}`,
+      description: `${article.link}\n\n${article.summary}`,
+      priority: "low",
+      tags: ["RSS", isZh ? "稍后阅读" : "ReadLater"],
+    });
+    store.markRssArticleRead(feedId, article.id);
+    setTaskAddedIds((prev) => new Set(prev).add(article.id));
+    flash(isZh ? "已加入稍后阅读待办" : "Added to Read-Later tasks");
+  };
+
+  return (
+    <div className="flex h-full min-h-[620px] flex-col gap-5 lg:flex-row">
+      {/* 左侧订阅源管理栏 */}
+      <aside className="as-card flex w-full shrink-0 flex-col rounded-2xl p-4 lg:w-72">
+        <div className="mb-3 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Rss className="h-4 w-4" style={{ color: "var(--as-warm)" }} />
+            <h3 className="text-sm font-semibold">
+              {isZh ? "订阅源" : "Subscriptions"}
+            </h3>
+          </div>
+          <span
+            className="tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold"
+            style={{
+              backgroundColor: "var(--as-warm-soft)",
+              color: "var(--as-warm)",
+            }}
+          >
+            {totalUnread} {isZh ? "未读" : "unread"}
+          </span>
+        </div>
+
+        {/* 添加订阅源表单 */}
+        <form onSubmit={(e) => void handleAddFeed(e)} className="mb-3 space-y-2">
+          <input
+            data-testid="rss-url-input"
+            value={feedUrl}
+            onChange={(e) => setFeedUrl(e.target.value)}
+            placeholder={isZh ? "粘贴订阅链接..." : "Paste feed URL..."}
+            className="as-input w-full rounded-xl px-3 py-1.5 text-xs"
+          />
+          <div className="flex gap-1.5">
+            <input
+              value={feedTitle}
+              onChange={(e) => setFeedTitle(e.target.value)}
+              placeholder={isZh ? "自定义名称（可选）" : "Title (optional)"}
+              className="as-input min-w-0 flex-1 rounded-xl px-2.5 py-1.5 text-xs"
+            />
+            <button
+              type="submit"
+              data-testid="rss-add-btn"
+              disabled={loading || !feedUrl.trim()}
+              className="as-btn-primary flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium disabled:opacity-45"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{isZh ? "订阅" : "Add"}</span>
+            </button>
+          </div>
+        </form>
+
+        {/* 快捷推荐源 */}
+        <div className="mb-3 flex flex-wrap gap-1">
+          {QUICK_FEEDS.map((qf) => {
+            const label = isZh ? qf.titleZh : qf.titleEn;
+            const targetUrl = !isZh && qf.urlEn ? qf.urlEn : qf.url;
+            return (
+              <button
+                key={qf.url}
+                type="button"
+                onClick={() => {
+                  setFeedUrl(targetUrl);
+                  setFeedTitle(label);
+                }}
+                className="as-btn-ghost rounded-lg px-2 py-0.5 text-[10px]"
+              >
+                + {label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 订阅列表 */}
+        <div className="flex-1 space-y-1 overflow-y-auto">
+          <button
+            type="button"
+            onClick={() => setSelectedFeedId("all")}
+            style={
+              selectedFeedId === "all"
+                ? {
+                    backgroundColor: "var(--as-accent-soft)",
+                    color: "var(--as-accent)",
+                    borderColor: "var(--as-accent-border)",
+                  }
+                : { borderColor: "transparent" }
+            }
+            className="flex w-full items-center justify-between rounded-xl border px-3 py-2 text-xs font-medium transition hover:bg-[var(--as-surface-subtle)]"
+          >
+            <span>{isZh ? "全部文章" : "All Articles"}</span>
+            <span className="tabular-nums opacity-75">{totalUnread}</span>
+          </button>
+
+          {feeds.map((f) => {
+            const unread = f.items.filter((i) => !i.read).length;
+            const active = selectedFeedId === f.id;
+            return (
+              <div
+                key={f.id}
+                onClick={() => setSelectedFeedId(f.id)}
+                style={
+                  active
+                    ? {
+                        backgroundColor: "var(--as-accent-soft)",
+                        color: "var(--as-accent)",
+                        borderColor: "var(--as-accent-border)",
+                      }
+                    : { borderColor: "transparent" }
+                }
+                className="group flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition hover:bg-[var(--as-surface-subtle)]"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium">{f.title}</div>
+                  <div
+                    className="truncate text-[10px]"
+                    style={{ color: "var(--as-ink-muted)" }}
+                  >
+                    {f.category} · {f.items.length} {isZh ? "篇" : "items"}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {unread > 0 && (
+                    <span className="tabular-nums text-[11px] font-semibold">
+                      {unread}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    title={isZh ? "刷新订阅源" : "Refresh"}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleRefresh(f.id);
+                    }}
+                    className="rounded p-1 opacity-0 transition group-hover:opacity-100 hover:bg-[var(--as-surface)]"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${
+                        refreshingId === f.id ? "animate-spin" : ""
+                      }`}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      store.deleteRssFeed(f.id);
+                      if (selectedFeedId === f.id) setSelectedFeedId("all");
+                    }}
+                    className="rounded p-1 opacity-0 transition group-hover:opacity-100 hover:bg-[var(--as-warm-soft)]"
+                    style={{ color: "var(--as-warm)" }}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </aside>
+
+      {/* 右侧文章阅读流 */}
+      <section className="as-card flex min-w-0 flex-1 flex-col rounded-2xl p-5">
+        <div
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b pb-3.5"
+          style={{ borderColor: "var(--as-border)" }}
+        >
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-semibold">
+              {selectedFeedId === "all"
+                ? isZh
+                  ? "全部订阅文章"
+                  : "All Feed Articles"
+                : feeds.find((f) => f.id === selectedFeedId)?.title}
+            </h3>
+            <span
+              className="tabular-nums rounded-full px-2 py-0.5 text-[11px]"
+              style={{
+                backgroundColor: "var(--as-surface-subtle)",
+                color: "var(--as-ink-muted)",
+              }}
+            >
+              {articles.length}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {notice && (
+              <span
+                className="rounded-lg px-2.5 py-1 text-xs font-medium"
+                style={{
+                  backgroundColor: "var(--as-accent-soft)",
+                  color: "var(--as-accent)",
+                }}
+              >
+                {notice}
+              </span>
+            )}
+            <label className="flex cursor-pointer items-center gap-1.5 text-xs">
+              <input
+                type="checkbox"
+                checked={unreadOnly}
+                onChange={(e) => setUnreadOnly(e.target.checked)}
+                className="accent-[var(--as-accent)]"
+              />
+              <span>{isZh ? "仅看未读" : "Unread only"}</span>
+            </label>
+          </div>
+        </div>
+
+        <div className="flex-1 space-y-3 overflow-y-auto pr-1">
+          {articles.length === 0 ? (
+            <div
+              className="py-16 text-center text-xs"
+              style={{ color: "var(--as-ink-muted)" }}
+            >
+              {isZh ? "暂无符合条件的订阅文章" : "No articles match your filter"}
+            </div>
+          ) : (
+            articles.map(({ feedId, feedTitle, article }) => {
+              const addedTask = taskAddedIds.has(article.id);
+              return (
+                <article
+                  key={`${feedId}-${article.id}`}
+                  className="rounded-2xl border p-4 transition hover:border-[var(--as-border-strong)]"
+                  style={{
+                    borderColor: "var(--as-border)",
+                    backgroundColor: article.read
+                      ? "var(--as-surface-subtle)"
+                      : "var(--as-surface)",
+                  }}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 text-[11px]">
+                        {!article.read && (
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ backgroundColor: "var(--as-warm)" }}
+                          />
+                        )}
+                        <span
+                          className="font-medium"
+                          style={{ color: "var(--as-accent)" }}
+                        >
+                          {feedTitle}
+                        </span>
+                        <span
+                          className="tabular-nums"
+                          style={{ color: "var(--as-ink-muted)" }}
+                        >
+                          {article.pubDate}
+                        </span>
+                      </div>
+                      <h4 className="mt-1 text-sm font-semibold">{article.title}</h4>
+                    </div>
+
+                    <a
+                      href={article.link}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => store.markRssArticleRead(feedId, article.id)}
+                      className="as-btn-ghost inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-xs"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      <span>{isZh ? "原文" : "Open"}</span>
+                    </a>
+                  </div>
+
+                  <p
+                    className="mt-2 text-xs leading-relaxed"
+                    style={{ color: "var(--as-ink-secondary)" }}
+                  >
+                    {article.summary}
+                  </p>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {article.savedNoteId ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenNote(article.savedNoteId!)}
+                        className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium"
+                        style={{
+                          backgroundColor: "var(--as-sage-soft)",
+                          color: "var(--as-sage)",
+                        }}
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        <span>{isZh ? "已存笔记 · 点击打开" : "Saved · Open Note"}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid={`rss-save-note-${article.id}`}
+                        onClick={() => handleSaveToNote(feedId, article)}
+                        className="as-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium"
+                      >
+                        <BookmarkPlus className="h-3.5 w-3.5" />
+                        <span>{isZh ? "存为笔记" : "Save Note"}</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={addedTask}
+                      onClick={() => handleAddToTask(feedId, article)}
+                      className="as-btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium disabled:opacity-60"
+                    >
+                      {addedTask ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" />
+                          <span>{isZh ? "已加待办" : "Saved"}</span>
+                        </>
+                      ) : (
+                        <>
+                          <ListPlus className="h-3.5 w-3.5" />
+                          <span>{isZh ? "稍后读" : "Read Later"}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

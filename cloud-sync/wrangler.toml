@@ -1,0 +1,11 @@
+name = "all-set-cloud-sync"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "all-set-sync-db"
+database_id = "replace-with-your-d1-id"
+
+[vars]
+APP_NAME = "All Set Cloud Sync"

@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="zh-CN" data-palette="porcelain">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>All Set — 日历 · 任务 · 习惯 · 笔记 · 订阅一体化桌面工作台</title>
+    <style>
+      :root, html[data-palette="porcelain"] {
+        --bg: #f6f4ef; --surface: #fffefb; --subtle: #efece4; --border: #e5e0d5;
+        --ink: #1c1b18; --muted: #68645b; --accent: #0f6e6e; --accent-soft: #e3f2f1;
+        --accent-fg: #ffffff; --warm: #c85a32; --warm-soft: #faeae3;
+      }
+      html[data-palette="graphite"] {
+        --bg: #f7f7f8; --surface: #ffffff; --subtle: #ededf0; --border: #e4e4e7;
+        --ink: #111114; --muted: #646470; --accent: #18181b; --accent-soft: #ededf2;
+        --accent-fg: #ffffff; --warm: #5e6ad2; --warm-soft: #eceefc;
+      }
+      html[data-palette="catppuccin"] {
+        --bg: #eff1f5; --surface: #ffffff; --subtle: #e6e9ef; --border: #ccd0da;
+        --ink: #4c4f69; --muted: #7c7f93; --accent: #8839ef; --accent-soft: #f3e8ff;
+        --accent-fg: #ffffff; --warm: #fe640b; --warm-soft: #ffedd5;
+      }
+      html[data-palette="nord"] {
+        --bg: #eceff4; --surface: #f8fafc; --subtle: #e5e9f0; --border: #d8dee9;
+        --ink: #2e3440; --muted: #5a657a; --accent: #5e81ac; --accent-soft: #e3ecf5;
+        --accent-fg: #ffffff; --warm: #d08770; --warm-soft: #f7eae5;
+      }
+      html[data-palette="everforest"] {
+        --bg: #f8f5e4; --surface: #fdfbf0; --subtle: #efebd4; --border: #e0dabf;
+        --ink: #3c474d; --muted: #6e7d75; --accent: #5f8c3d; --accent-soft: #eaf2e1;
+        --accent-fg: #ffffff; --warm: #d6683a; --warm-soft: #faeae2;
+      }
+      html[data-palette="rosepine"] {
+        --bg: #faf4ed; --surface: #fffaf3; --subtle: #f2e9e1; --border: #e4d8cd;
+        --ink: #575279; --muted: #797593; --accent: #b4637a; --accent-soft: #f9e8ed;
+        --accent-fg: #ffffff; --warm: #ea9d34; --warm-soft: #fdf2e1;
+      }
+      html[data-palette="oriental"] {
+        --bg: #f4efe4; --surface: #fcf9f1; --subtle: #ebe3d3; --border: #ddd2be;
+        --ink: #231e19; --muted: #6c6254; --accent: #2f5d62; --accent-soft: #e2ecea;
+        --accent-fg: #fbf8f1; --warm: #b83b2e; --warm-soft: #f8e5e2;
+      }
+      html[data-palette="dopamine"] {
+        --bg: #fff9f2; --surface: #ffffff; --subtle: #fdf0e6; --border: #f2dccb;
+        --ink: #241526; --muted: #7d5f7b; --accent: #e11d6d; --accent-soft: #ffe6f0;
+        --accent-fg: #ffffff; --warm: #f97316; --warm-soft: #ffedd5;
+      }
+      html[data-palette="pioneer"] {
+        --bg: #080a0e; --surface: #11151d; --subtle: #191f2b; --border: #232c3b;
+        --ink: #f4f7fb; --muted: #8b99b0; --accent: #b4ff39; --accent-soft: rgba(180,255,57,.14);
+        --accent-fg: #090e04; --warm: #ff5c2b; --warm-soft: rgba(255,92,43,.18);
+      }
+
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        background: var(--bg); color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        line-height: 1.6; transition: background .25s ease, color .25s ease;
+      }
+      .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+      header {
+        position: sticky; top: 0; z-index: 20;
+        backdrop-filter: blur(12px);
+        background: color-mix(in srgb, var(--bg) 82%, transparent);
+        border-bottom: 1px solid var(--border);
+      }
+      .nav { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+      .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+      .logo {
+        width: 34px; height: 34px; border-radius: 10px;
+        background: var(--accent); color: var(--accent-fg);
+        display: grid; place-items: center;
+      }
+      .nav-links { display: flex; align-items: center; gap: 12px; }
+      .btn {
+        display: inline-flex; align-items: center; gap: 8px;
+        padding: 10px 18px; border-radius: 12px; font-size: 14px; font-weight: 600;
+        text-decoration: none; cursor: pointer; border: 1px solid transparent;
+        transition: opacity .15s, transform .15s;
+      }
+      .btn:hover { opacity: .92; transform: translateY(-1px); }
+      .btn-primary { background: var(--accent); color: var(--accent-fg); }
+      .btn-ghost { background: var(--surface); color: var(--ink); border-color: var(--border); }
+
+      .hero { padding: 76px 0 48px; text-align: center; }
+      .hero h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.15; letter-spacing: -0.025em; }
+      .hero p { max-width: 620px; margin: 18px auto 30px; color: var(--muted); font-size: 17px; }
+      .hero-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; }
+
+      .palette-bar {
+        display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+        margin: 38px auto 24px;
+      }
+      .pal-pill {
+        display: inline-flex; align-items: center; gap: 6px;
+        padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+        background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+        cursor: pointer; transition: border-color .15s, background .15s;
+      }
+      .pal-pill.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+      .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+      .mockup {
+        background: var(--surface); border: 1px solid var(--border);
+        border-radius: 22px; padding: 18px;
+        box-shadow: 0 24px 60px rgba(0,0,0,.08);
+        display: grid; grid-template-columns: 180px 1fr 1fr; gap: 16px;
+        text-align: left;
+      }
+      @media (max-width: 820px) { .mockup { grid-template-columns: 1fr; } }
+      .mock-side { background: var(--subtle); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+      .mock-nav { padding: 8px 10px; border-radius: 10px; font-size: 13px; color: var(--muted); font-weight: 500; }
+      .mock-nav.active { background: var(--accent); color: var(--accent-fg); }
+      .mock-panel { background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+      .mock-title { font-size: 13px; font-weight: 700; margin-bottom: 10px; }
+      .mock-item {
+        background: var(--surface); border: 1px solid var(--border);
+        border-radius: 10px; padding: 10px; margin-bottom: 8px; font-size: 13px;
+      }
+      .mock-tag {
+        display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 99px;
+        font-size: 11px; font-weight: 600; background: var(--warm-soft); color: var(--warm);
+      }
+
+      section { padding: 64px 0; }
+      .sec-title { font-size: 28px; font-weight: 700; text-align: center; margin-bottom: 32px; }
+      .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+      @media (max-width: 820px) { .grid-3 { grid-template-columns: 1fr; } }
+      .card {
+        background: var(--surface); border: 1px solid var(--border);
+        border-radius: 18px; padding: 24px;
+      }
+      .card h3 { font-size: 16px; margin-bottom: 8px; }
+      .card p { font-size: 14px; color: var(--muted); }
+      .price { font-size: 30px; font-weight: 800; margin: 12px 0; color: var(--accent); }
+      .price.warm { color: var(--warm); }
+      .card ul { list-style: none; margin-top: 14px; font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 8px; }
+      footer { border-top: 1px solid var(--border); padding: 28px 0; text-align: center; font-size: 13px; color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap nav">
+        <div class="brand">
+          <div class="logo">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <rect x="3.5" y="4.5" width="17" height="16" rx="4" stroke="currentColor" stroke-width="2"/>
+              <path d="M8.5 14.5l2.2 2.2 4.8-4.8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <span>All Set</span>
+        </div>
+        <div class="nav-links">
+          <a href="#features" class="btn btn-ghost" data-zh="功能" data-en="Features">功能</a>
+          <a href="#opensource" class="btn btn-ghost" data-zh="开源" data-en="Open Source">开源</a>
+          <button id="langBtn" class="btn btn-ghost">EN</button>
+          <a href="#download" class="btn btn-primary" data-zh="下载桌面版" data-en="Download">下载桌面版</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <div class="hero">
+        <h1 data-zh="日程、任务、笔记、订阅，一屏搞定。" data-en="Calendar, Tasks, Notes & Feeds in One Calm Space.">
+          日程、任务、笔记、订阅，一屏搞定。
+        </h1>
+        <p data-zh="支持 Windows、macOS、Linux 三端原生运行，不足 3MB 安装包，本地 SQLite 毫秒启动，按 Alt+Space 随时速记。"
+           data-en="Native desktop app for Windows, macOS & Linux under 3MB. Local-first SQLite speed with global Alt+Space capture.">
+          支持 Windows、macOS、Linux 三端原生运行，不足 3MB 安装包，本地 SQLite 毫秒启动，按 Alt+Space 随时速记。
+        </p>
+        <div class="hero-actions" id="download">
+          <a href="#" class="btn btn-primary" data-zh="Windows 安装包 (.exe)" data-en="Download for Windows">Windows 安装包 (.exe)</a>
+          <a href="#" class="btn btn-ghost" data-zh="macOS (.dmg)" data-en="Download for macOS">macOS (.dmg)</a>
+          <a href="#" class="btn btn-ghost" data-zh="Linux (.AppImage)" data-en="Download for Linux">Linux (.AppImage)</a>
+        </div>
+
+        <div class="palette-bar" id="paletteBar"></div>
+
+        <div class="mockup">
+          <div class="mock-side">
+            <div class="mock-nav active" data-zh="今天" data-en="Today">今天</div>
+            <div class="mock-nav" data-zh="日历" data-en="Calendar">日历</div>
+            <div class="mock-nav" data-zh="任务" data-en="Tasks">任务</div>
+            <div class="mock-nav" data-zh="习惯" data-en="Habits">习惯</div>
+            <div class="mock-nav" data-zh="笔记" data-en="Notes">笔记</div>
+            <div class="mock-nav" data-zh="订阅" data-en="Feeds">订阅</div>
+          </div>
+          <div class="mock-panel">
+            <div class="mock-title" data-zh="待办事项" data-en="Tasks">待办事项</div>
+            <div class="mock-item">
+              <div data-zh="整理本周重点与时间块排期" data-en="Plan weekly deep-work blocks">整理本周重点与时间块排期</div>
+              <span class="mock-tag" data-zh="高优 · 10:00" data-en="High · 10:00">高优 · 10:00</span>
+            </div>
+            <div class="mock-item" data-zh="将 RSS 好文存为笔记并拆解行动" data-en="Save RSS highlights into notes">将 RSS 好文存为笔记并拆解行动</div>
+          </div>
+          <div class="mock-panel">
+            <div class="mock-title" data-zh="时间轴（支持拖拽排期）" data-en="Timeline (Drag & Resize)">时间轴（支持拖拽排期）</div>
+            <div class="mock-item" style="background: var(--accent-soft); border-color: var(--accent);">
+              <strong>10:00 – 11:30</strong> · <span data-zh="上午深度工作" data-en="Morning Deep Work">上午深度工作</span>
+            </div>
+            <div class="mock-item" style="background: var(--warm-soft);">
+              <strong>14:00 – 15:30</strong> · <span data-zh="方案同步会议" data-en="Project Sync">方案同步会议</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section id="features">
+        <h2 class="sec-title" data-zh="为专注打造的桌面体验" data-en="Built for Calm Focus">为专注打造的桌面体验</h2>
+        <div class="grid-3">
+          <div class="card">
+            <h3 data-zh="拖拽排期日历" data-en="Drag-and-Drop Calendar">拖拽排期日历</h3>
+            <p data-zh="把待办直接拖进日历时间槽，拉动日程底边即可调整时长，与笔记双向联动。"
+               data-en="Drag tasks straight onto hourly slots, resize durations effortlessly, and link notes directly.">
+              把待办直接拖进日历时间槽，拉动日程底边即可调整时长，与笔记双向联动。
+            </p>
+          </div>
+          <div class="card">
+            <h3 data-zh="笔记、网页收藏与订阅" data-en="Notes, Web Clipper & Feeds">笔记、网页收藏与订阅</h3>
+            <p data-zh="最爱、最近、文件夹四层整理，支持 Markdown 源码切换、一键收藏网页与 RSS 阅读转笔记。"
+               data-en="Favorites, Recents & Folders, hybrid Markdown editing, instant Web Clipper and RSS reader.">
+              最爱、最近、文件夹四层整理，支持 Markdown 源码切换、一键收藏网页与 RSS 阅读转笔记。
+            </p>
+          </div>
+          <div class="card">
+            <h3 data-zh="原生常驻与 9 套主题" data-en="Native Tray & 9 Themes">原生常驻与 9 套主题</h3>
+            <p data-zh="SQLite 极速存储、系统托盘常驻、Alt+Space 全局速记，内置 9 套浅/深双模主题随心切换。"
+               data-en="SQLite storage, system tray, Alt+Space global capture, and 9 curated light/dark themes.">
+              SQLite 极速存储、系统托盘常驻、Alt+Space 全局速记，内置 9 套浅/深双模主题随心切换。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="opensource">
+        <h2 class="sec-title" data-zh="纯粹开源，不商用、无锁定" data-en="100% Open Source. Non-Commercial. Yours Forever.">
+          纯粹开源，不商用、无锁定
+        </h2>
+        <div class="grid-3">
+          <div class="card" style="border-color: var(--accent); border-width: 2px;">
+            <h3 data-zh="MIT 开源协议" data-en="MIT Licensed">MIT 开源协议</h3>
+            <div class="price" data-zh="纯开源" data-en="Open Source">纯开源</div>
+            <ul>
+              <li data-zh="✓ 无广告、无会员、无隐藏付费墙" data-en="✓ No ads, no paywalls, no tracking">✓ 无广告、无会员、无隐藏付费墙</li>
+              <li data-zh="✓ Windows / macOS / Linux 全量开源" data-en="✓ Full source for Win / Mac / Linux">✓ Windows / macOS / Linux 全量开源</li>
+              <li data-zh="✓ 完整本地 SQLite 与 Markdown 导入导出" data-en="✓ Local SQLite & Markdown portability">✓ 完整本地 SQLite 与 Markdown 导入导出</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3 data-zh="自由同步方案" data-en="Sync Your Way">自由同步方案</h3>
+            <div class="price" data-zh="零绑定" data-en="Zero Lock-in">零绑定</div>
+            <ul>
+              <li data-zh="✓ 内置 WebDAV（坚果云 / Nextcloud / NAS）" data-en="✓ Built-in WebDAV (Nextcloud / NAS)">✓ 内置 WebDAV（坚果云 / Nextcloud / NAS）</li>
+              <li data-zh="✓ 支持任意网盘同步文件夹增量合并" data-en="✓ Local sync folder incremental merge">✓ 支持任意网盘同步文件夹增量合并</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3 data-zh="开源自建同步与 AI" data-en="Self-Hosted Sync & AI">开源自建同步与 AI</h3>
+            <div class="price" data-zh="可自建" data-en="Self-Host">可自建</div>
+            <ul>
+              <li data-zh="✓ 附带 Cloudflare Workers + D1 自建同步后端" data-en="✓ Includes Cloudflare Workers + D1 worker">✓ 附带 Cloudflare Workers + D1 自建同步后端</li>
+              <li data-zh="✓ 自由接入 DeepSeek / OpenAI / Ollama 与 MCP" data-en="✓ Bring your own DeepSeek / OpenAI / Ollama & MCP">✓ 自由接入 DeepSeek / OpenAI / Ollama 与 MCP</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>All Set · MIT Open Source · Built with Tauri 2, Rust & React</footer>
+
+    <script>
+      const palettes = [
+        { id: "porcelain", zh: "暖瓷松石", en: "Porcelain", color: "#0f6e6e" },
+        { id: "graphite", zh: "极简石墨", en: "Graphite", color: "#18181b" },
+        { id: "catppuccin", zh: "Catppuccin", en: "Catppuccin", color: "#8839ef" },
+        { id: "nord", zh: "北欧极光", en: "Nord", color: "#5e81ac" },
+        { id: "everforest", zh: "森林抹茶", en: "Everforest", color: "#5f8c3d" },
+        { id: "rosepine", zh: "玫瑰松木", en: "Rosé Pine", color: "#b4637a" },
+        { id: "oriental", zh: "东方雅韵", en: "Oriental", color: "#2f5d62" },
+        { id: "dopamine", zh: "多巴胺", en: "Dopamine", color: "#e11d6d" },
+        { id: "pioneer", zh: "先锋暗夜", en: "Pioneer", color: "#b4ff39" },
+      ];
+      let lang = "zh";
+      let current = "porcelain";
+      const bar = document.getElementById("paletteBar");
+
+      function renderBar() {
+        bar.innerHTML = palettes.map(p => `
+          <button class="pal-pill ${p.id === current ? "active" : ""}" data-id="${p.id}">
+            <span class="dot" style="background:${p.color}"></span>
+            <span>${lang === "zh" ? p.zh : p.en}</span>
+          </button>
+        `).join("");
+        bar.querySelectorAll("button").forEach(btn => {
+          btn.onclick = () => {
+            current = btn.dataset.id;
+            document.documentElement.dataset.palette = current;
+            renderBar();
+          };
+        });
+      }
+
+      document.getElementById("langBtn").onclick = () => {
+        lang = lang === "zh" ? "en" : "zh";
+        document.getElementById("langBtn").textContent = lang === "zh" ? "EN" : "中文";
+        document.querySelectorAll("[data-zh]").forEach(el => {
+          el.textContent = el.dataset[lang];
+        });
+        renderBar();
+      };
+
+      renderBar();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,650 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  fetchAppInfo,
+  fetchRssUrl,
+  fetchStorageStatus,
+  getOrCreateDeviceId,
+  loadWorkspace,
+  saveWorkspace,
+} from "@shared/api/tauriBridge";
+import {
+  createSeedWorkspace,
+  DEFAULT_FOLDERS,
+  DEFAULT_RSS_FEEDS,
+  DEFAULT_SETTINGS,
+  DEFAULT_SYNC_SETTINGS,
+} from "@shared/api/seed";
+import type {
+  AppInfo,
+  BlockType,
+  CalendarEvent,
+  EventColor,
+  HabitItem,
+  NoteBlock,
+  NoteFolder,
+  NotePage,
+  Priority,
+  RssArticle,
+  RssFeed,
+  StorageStatus,
+  TaskItem,
+  TaskStatus,
+  UserSettings,
+  WorkspaceSnapshot,
+} from "@shared/types/workspace";
+import { createId, getTodayISO } from "@shared/utils/date";
+import { createTranslator } from "@shared/i18n";
+
+export function useWorkspace() {
+  const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
+  const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
+  const [workspace, setWorkspace] = useState<WorkspaceSnapshot>(() => createSeedWorkspace());
+  const [ready, setReady] = useState(false);
+
+  const refreshStorageStatus = useCallback(() => {
+    void fetchStorageStatus().then(setStorageStatus);
+  }, []);
+
+  useEffect(() => {
+    void fetchAppInfo().then(setAppInfo);
+    void loadWorkspace().then((loaded) => {
+      setWorkspace(loaded);
+      setReady(true);
+      refreshStorageStatus();
+    });
+  }, [refreshStorageStatus]);
+
+  const settings: UserSettings = {
+    ...DEFAULT_SETTINGS,
+    ...(workspace.settings ?? {}),
+    sync: {
+      ...DEFAULT_SYNC_SETTINGS,
+      ...(workspace.settings?.sync ?? {}),
+    },
+  };
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (settings.theme === "dark") {
+      root.classList.add("dark");
+    } else {
+      root.classList.remove("dark");
+    }
+    root.dataset.palette = settings.palette ?? "porcelain";
+  }, [settings.theme, settings.palette]);
+
+  const commit = useCallback((updater: (prev: WorkspaceSnapshot) => WorkspaceSnapshot) => {
+    setWorkspace((prev) => {
+      const next = updater(prev);
+      void saveWorkspace(next);
+      return next;
+    });
+  }, []);
+
+  const stamp = () => ({
+    updatedAt: Date.now(),
+    deletedAt: null,
+    deviceId: workspace.deviceId ?? getOrCreateDeviceId(),
+  });
+
+  // --- Tasks ---
+  const addTask = useCallback(
+    (payload: {
+      title: string;
+      priority?: Priority;
+      status?: TaskStatus;
+      dueDate?: string;
+      scheduledTime?: string;
+      tags?: string[];
+      description?: string;
+      linkedNoteId?: string;
+    }) => {
+      const task: TaskItem = {
+        id: createId("t"),
+        title: payload.title.trim(),
+        description: payload.description ?? "",
+        status: payload.status ?? "todo",
+        completed: payload.status === "done",
+        priority: payload.priority ?? "medium",
+        dueDate: payload.dueDate ?? getTodayISO(),
+        scheduledTime: payload.scheduledTime,
+        tags: payload.tags ?? ["待办"],
+        subtasks: [],
+        linkedNoteId: payload.linkedNoteId,
+        ...stamp(),
+      };
+      commit((prev) => ({ ...prev, tasks: [task, ...prev.tasks] }));
+      return task;
+    },
+    [commit, workspace.deviceId]
+  );
+
+  const updateTask = useCallback(
+    (taskId: string, patch: Partial<TaskItem>) => {
+      commit((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) => {
+          if (t.id !== taskId) return t;
+          const next = { ...t, ...patch, updatedAt: Date.now() };
+          if (patch.status !== undefined) {
+            next.completed = patch.status === "done";
+          } else if (patch.completed !== undefined) {
+            next.status = patch.completed ? "done" : t.status === "done" ? "todo" : t.status;
+          }
+          return next;
+        }),
+      }));
+    },
+    [commit]
+  );
+
+  const deleteTask = useCallback(
+    (taskId: string) => {
+      commit((prev) => ({
+        ...prev,
+        tasks: prev.tasks.filter((t) => t.id !== taskId),
+        events: prev.events.map((ev) => ({
+          ...ev,
+          linkedTaskIds: ev.linkedTaskIds.filter((id) => id !== taskId),
+        })),
+      }));
+    },
+    [commit]
+  );
+
+  // --- Calendar Events ---
+  const addEvent = useCallback(
+    (payload: Omit<CalendarEvent, "id">) => {
+      const ev: CalendarEvent = { ...payload, id: createId("e"), ...stamp() };
+      commit((prev) => ({ ...prev, events: [...prev.events, ev] }));
+      return ev;
+    },
+    [commit, workspace.deviceId]
+  );
+
+  const updateEvent = useCallback(
+    (eventId: string, patch: Partial<CalendarEvent>) => {
+      commit((prev) => ({
+        ...prev,
+        events: prev.events.map((ev) =>
+          ev.id === eventId ? { ...ev, ...patch, updatedAt: Date.now() } : ev
+        ),
+      }));
+    },
+    [commit]
+  );
+
+  const deleteEvent = useCallback(
+    (eventId: string) => {
+      commit((prev) => ({
+        ...prev,
+        events: prev.events.filter((ev) => ev.id !== eventId),
+      }));
+    },
+    [commit]
+  );
+
+  const scheduleTaskToEvent = useCallback(
+    (task: TaskItem, date: string, startTime = "15:00", endTime = "16:00") => {
+      const now = Date.now();
+      const dev = workspace.deviceId ?? getOrCreateDeviceId();
+      commit((prev) => {
+        const newEv: CalendarEvent = {
+          id: createId("e"),
+          title: task.title,
+          date,
+          startTime,
+          endTime,
+          color: task.priority === "high" ? "rose" : "indigo",
+          linkedTaskIds: [task.id],
+          linkedNoteIds: task.linkedNoteId ? [task.linkedNoteId] : [],
+          updatedAt: now,
+          deletedAt: null,
+          deviceId: dev,
+        };
+        return {
+          ...prev,
+          events: [...prev.events, newEv],
+          tasks: prev.tasks.map((t) =>
+            t.id === task.id
+              ? { ...t, dueDate: date, scheduledTime: startTime, updatedAt: now }
+              : t
+          ),
+        };
+      });
+    },
+    [commit, workspace.deviceId]
+  );
+
+  // --- Habits ---
+  const addHabit = useCallback(
+    (name: string, color: EventColor = "indigo") => {
+      const habit: HabitItem = {
+        id: createId("h"),
+        name: name.trim(),
+        color,
+        completedDates: [],
+        ...stamp(),
+      };
+      commit((prev) => ({ ...prev, habits: [...prev.habits, habit] }));
+    },
+    [commit, workspace.deviceId]
+  );
+
+  const toggleHabitDate = useCallback(
+    (habitId: string, dateISO: string = getTodayISO()) => {
+      commit((prev) => ({
+        ...prev,
+        habits: prev.habits.map((h) => {
+          if (h.id !== habitId) return h;
+          const exists = h.completedDates.includes(dateISO);
+          return {
+            ...h,
+            completedDates: exists
+              ? h.completedDates.filter((d) => d !== dateISO)
+              : [...h.completedDates, dateISO],
+            updatedAt: Date.now(),
+          };
+        }),
+      }));
+    },
+    [commit]
+  );
+
+  const deleteHabit = useCallback(
+    (habitId: string) => {
+      commit((prev) => ({
+        ...prev,
+        habits: prev.habits.filter((h) => h.id !== habitId),
+      }));
+    },
+    [commit]
+  );
+
+  // --- Notes & Folders ---
+  const addNotePage = useCallback(
+    (
+      title = "未命名笔记",
+      icon = "📝",
+      initialBlocks?: NoteBlock[],
+      meta?: { folderId?: string | null; isFavorite?: boolean; sourceUrl?: string }
+    ) => {
+      const dev = workspace.deviceId ?? getOrCreateDeviceId();
+      const now = Date.now();
+      const page: NotePage = {
+        id: createId("n"),
+        icon,
+        title,
+        updatedAt: getTodayISO(),
+        folderId: meta?.folderId ?? "f-work",
+        isFavorite: meta?.isFavorite ?? false,
+        lastOpenedAt: now,
+        sourceUrl: meta?.sourceUrl,
+        deletedAt: null,
+        deviceId: dev,
+        blocks:
+          initialBlocks && initialBlocks.length > 0
+            ? initialBlocks
+            : [
+                {
+                  id: createId("b"),
+                  blockType: "h1",
+                  content: title,
+                  updatedAt: now,
+                  deviceId: dev,
+                },
+                {
+                  id: createId("b"),
+                  blockType: "paragraph",
+                  content: "",
+                  updatedAt: now,
+                  deviceId: dev,
+                },
+              ],
+      };
+      commit((prev) => ({ ...prev, notes: [page, ...prev.notes] }));
+      return page;
+    },
+    [commit, workspace.deviceId]
+  );
+
+  const toggleNoteFavorite = useCallback(
+    (noteId: string) => {
+      commit((prev) => ({
+        ...prev,
+        notes: prev.notes.map((n) =>
+          n.id === noteId ? { ...n, isFavorite: !n.isFavorite } : n
+        ),
+      }));
+    },
+    [commit]
+  );
+
+  const touchNoteOpened = useCallback(
+    (noteId: string) => {
+      const now = Date.now();
+      commit((prev) => ({
+        ...prev,
+        notes: prev.notes.map((n) =>
+          n.id === noteId ? { ...n, lastOpenedAt: now } : n
+        ),
+      }));
+    },
+    [commit]
+  );
+
+  const moveNoteToFolder = useCallback(
+    (noteId: string, folderId: string | null) => {
+      commit((prev) => ({
+        ...prev,
+        notes: prev.notes.map((n) =>
+          n.id === noteId ? { ...n, folderId } : n
+        ),
+      }));
+    },
+    [commit]
+  );
+
+  const addFolder = useCallback(
+    (name: string, icon = "📁") => {
+      const folder: NoteFolder = {
+        id: createId("f"),
+        name: name.trim(),
+        icon,
+        ...stamp(),
+      };
+      commit((prev) => ({
+        ...prev,
+        folders: [...(prev.folders ?? DEFAULT_FOLDERS), folder],
+      }));
+      return folder;
+    },
+    [commit, workspace.deviceId]
+  );
+
+  const deleteFolder = useCallback(
+    (folderId: string) => {
+      commit((prev) => ({
+        ...prev,
+        folders: (prev.folders ?? DEFAULT_FOLDERS).filter((f) => f.id !== folderId),
+        notes: prev.notes.map((n) =>
+          n.folderId === folderId ? { ...n, folderId: null } : n
+        ),
+      }));
+    },
+    [commit]
+  );
+
+  // --- RSS Feeds ---
+  const addRssFeed = useCallback(
+    async (url: string, title?: string, category?: string) => {
+      const isZh = (settings.locale ?? "zh-CN") === "zh-CN";
+      const normalized = /^https?:\/\//i.test(url.trim())
+        ? url.trim()
+        : `https://${url.trim()}`;
+      const fetched = await fetchRssUrl(normalized);
+      let hostname = normalized;
+      try {
+        hostname = new URL(normalized).hostname;
+      } catch {
+        // keep normalized
+      }
+      const feed: RssFeed = {
+        id: createId("feed"),
+        title: title?.trim() || fetched.result?.feedTitle || hostname,
+        url: normalized,
+        category: category ?? (isZh ? "订阅" : "Feed"),
+        lastFetchedAt: new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+        items:
+          fetched.result && fetched.result.items.length > 0
+            ? fetched.result.items
+            : [
+                {
+                  id: createId("art"),
+                  title: title?.trim() || hostname,
+                  link: normalized,
+                  pubDate: getTodayISO(),
+                  summary: isZh
+                    ? "已加入订阅列表，点击刷新可查看最新文章。"
+                    : "Added to your feeds. Click refresh to check for new posts.",
+                  read: false,
+                },
+              ],
+      };
+      commit((prev) => ({
+        ...prev,
+        rssFeeds: [feed, ...(prev.rssFeeds ?? DEFAULT_RSS_FEEDS)],
+      }));
+      return { feed, fetchedLive: fetched.fetchedLive, error: fetched.error };
+    },
+    [commit, settings.locale]
+  );
+
+  const refreshRssFeed = useCallback(
+    async (feedId: string) => {
+      const target = (workspace.rssFeeds ?? DEFAULT_RSS_FEEDS).find(
+        (f) => f.id === feedId
+      );
+      if (!target) return { fetchedLive: false, error: "Feed not found" };
+      const fetched = await fetchRssUrl(target.url);
+      if (fetched.result && fetched.result.items.length > 0) {
+        commit((prev) => ({
+          ...prev,
+          rssFeeds: (prev.rssFeeds ?? DEFAULT_RSS_FEEDS).map((f) =>
+            f.id === feedId
+              ? {
+                  ...f,
+                  title: fetched.result?.feedTitle || f.title,
+                  lastFetchedAt: new Date().toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
+                  items: fetched.result!.items,
+                }
+              : f
+          ),
+        }));
+      }
+      return { fetchedLive: fetched.fetchedLive, error: fetched.error };
+    },
+    [workspace.rssFeeds, commit]
+  );
+
+  const deleteRssFeed = useCallback(
+    (feedId: string) => {
+      commit((prev) => ({
+        ...prev,
+        rssFeeds: (prev.rssFeeds ?? DEFAULT_RSS_FEEDS).filter((f) => f.id !== feedId),
+      }));
+    },
+    [commit]
+  );
+
+  const markRssArticleRead = useCallback(
+    (feedId: string, articleId: string) => {
+      commit((prev) => ({
+        ...prev,
+        rssFeeds: (prev.rssFeeds ?? DEFAULT_RSS_FEEDS).map((f) =>
+          f.id === feedId
+            ? {
+                ...f,
+                items: f.items.map((art) =>
+                  art.id === articleId ? { ...art, read: true } : art
+                ),
+              }
+            : f
+        ),
+      }));
+    },
+    [commit]
+  );
+
+  const saveRssArticleToNote = useCallback(
+    (feedId: string, article: RssArticle) => {
+      const blocks: NoteBlock[] = [
+        { id: createId("b"), blockType: "h1", content: article.title },
+        {
+          id: createId("b"),
+          blockType: "callout",
+          content: `来源文章：[${article.link}](${article.link}) · 发布于 ${article.pubDate}`,
+        },
+        { id: createId("b"), blockType: "paragraph", content: article.summary },
+        { id: createId("b"), blockType: "h2", content: "阅读笔记与摘录" },
+        { id: createId("b"), blockType: "todo", content: "提炼文章核心观点", checked: false },
+      ];
+      const page = addNotePage(article.title, "📡", blocks, {
+        folderId: "f-rss",
+        sourceUrl: article.link,
+      });
+      commit((prev) => ({
+        ...prev,
+        rssFeeds: (prev.rssFeeds ?? DEFAULT_RSS_FEEDS).map((f) =>
+          f.id === feedId
+            ? {
+                ...f,
+                items: f.items.map((art) =>
+                  art.id === article.id
+                    ? { ...art, read: true, savedNoteId: page.id }
+                    : art
+                ),
+              }
+            : f
+        ),
+      }));
+      return page;
+    },
+    [addNotePage, commit]
+  );
+
+  const updateNotePage = useCallback(
+    (noteId: string, patch: Partial<NotePage>) => {
+      commit((prev) => ({
+        ...prev,
+        notes: prev.notes.map((n) =>
+          n.id === noteId ? { ...n, ...patch, updatedAt: getTodayISO() } : n
+        ),
+      }));
+    },
+    [commit]
+  );
+
+  const deleteNotePage = useCallback(
+    (noteId: string) => {
+      commit((prev) => ({
+        ...prev,
+        notes: prev.notes.filter((n) => n.id !== noteId),
+      }));
+    },
+    [commit]
+  );
+
+  const appendNoteBlock = useCallback(
+    (noteId: string, blockType: BlockType, content = "", linkedEntityId?: string) => {
+      const block: NoteBlock = {
+        id: createId("b"),
+        blockType,
+        content,
+        checked: blockType === "todo" ? false : undefined,
+        linkedEntityId,
+        ...stamp(),
+      };
+      commit((prev) => ({
+        ...prev,
+        notes: prev.notes.map((n) =>
+          n.id === noteId
+            ? { ...n, updatedAt: getTodayISO(), blocks: [...n.blocks, block] }
+            : n
+        ),
+      }));
+    },
+    [commit, workspace.deviceId]
+  );
+
+  // --- Settings & Import/Reset ---
+  const updateSettings = useCallback(
+    (patch: Partial<UserSettings>) => {
+      commit((prev) => ({
+        ...prev,
+        settings: {
+          ...DEFAULT_SETTINGS,
+          ...(prev.settings ?? {}),
+          ...patch,
+          sync: {
+            ...DEFAULT_SYNC_SETTINGS,
+            ...(prev.settings?.sync ?? {}),
+            ...(patch.sync ?? {}),
+          },
+        },
+      }));
+    },
+    [commit]
+  );
+
+  const replaceWorkspace = useCallback(
+    (next: WorkspaceSnapshot) => {
+      commit(() => ({
+        ...next,
+        settings: {
+          ...DEFAULT_SETTINGS,
+          ...(next.settings ?? {}),
+          sync: {
+            ...DEFAULT_SYNC_SETTINGS,
+            ...(next.settings?.sync ?? {}),
+          },
+        },
+      }));
+      refreshStorageStatus();
+    },
+    [commit, refreshStorageStatus]
+  );
+
+  const resetDemoWorkspace = useCallback(() => {
+    replaceWorkspace(createSeedWorkspace(workspace.deviceId ?? getOrCreateDeviceId()));
+  }, [replaceWorkspace, workspace.deviceId]);
+
+  const locale = settings.locale ?? "zh-CN";
+  const t = useCallback(createTranslator(locale), [locale]);
+
+  return {
+    ready,
+    appInfo,
+    storageStatus,
+    refreshStorageStatus,
+    workspace,
+    settings,
+    locale,
+    t,
+    addTask,
+    updateTask,
+    deleteTask,
+    addEvent,
+    updateEvent,
+    deleteEvent,
+    scheduleTaskToEvent,
+    addHabit,
+    toggleHabitDate,
+    deleteHabit,
+    addNotePage,
+    toggleNoteFavorite,
+    touchNoteOpened,
+    moveNoteToFolder,
+    addFolder,
+    deleteFolder,
+    updateNotePage,
+    deleteNotePage,
+    appendNoteBlock,
+    addRssFeed,
+    refreshRssFeed,
+    deleteRssFeed,
+    markRssArticleRead,
+    saveRssArticleToNote,
+    updateSettings,
+    replaceWorkspace,
+    resetDemoWorkspace,
+  };
+}
+
+export type WorkspaceStore = ReturnType<typeof useWorkspace>;
