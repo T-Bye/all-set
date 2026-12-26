@@ -21,6 +21,7 @@ export type NavTab =
   | "habits"
   | "notes"
   | "rss"
+  | "vault"
   | "settings";
 
 export type Locale = "zh-CN" | "en-US";
@@ -125,6 +126,23 @@ export interface RssFeed {
   items: RssArticle[];
 }
 
+export interface BookmarkItem extends SyncMeta {
+  id: string;
+  title: string;
+  url: string;
+  category: string;
+  pinned?: boolean;
+}
+
+export interface PromptSnippet extends SyncMeta {
+  id: string;
+  title: string;
+  content: string;
+  category: string;
+  pinned?: boolean;
+  usageCount?: number;
+}
+
 export interface ClippedWebPage {
   url: string;
   title: string;
@@ -189,6 +207,8 @@ export interface WorkspaceSnapshot {
   notes: NotePage[];
   folders?: NoteFolder[];
   rssFeeds?: RssFeed[];
+  bookmarks?: BookmarkItem[];
+  prompts?: PromptSnippet[];
   settings?: UserSettings;
 }
 

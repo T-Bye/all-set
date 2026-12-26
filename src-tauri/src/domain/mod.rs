@@ -146,6 +146,42 @@ pub struct RssFeed {
     pub items: Vec<RssArticle>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookmarkItem {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+    pub category: String,
+    #[serde(default)]
+    pub pinned: Option<bool>,
+    #[serde(default)]
+    pub updated_at: Option<u64>,
+    #[serde(default)]
+    pub deleted_at: Option<u64>,
+    #[serde(default)]
+    pub device_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptSnippet {
+    pub id: String,
+    pub title: String,
+    pub content: String,
+    pub category: String,
+    #[serde(default)]
+    pub pinned: Option<bool>,
+    #[serde(default)]
+    pub usage_count: Option<u32>,
+    #[serde(default)]
+    pub updated_at: Option<u64>,
+    #[serde(default)]
+    pub deleted_at: Option<u64>,
+    #[serde(default)]
+    pub device_id: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceSnapshot {
@@ -163,6 +199,10 @@ pub struct WorkspaceSnapshot {
     pub folders: Vec<NoteFolder>,
     #[serde(default)]
     pub rss_feeds: Vec<RssFeed>,
+    #[serde(default)]
+    pub bookmarks: Vec<BookmarkItem>,
+    #[serde(default)]
+    pub prompts: Vec<PromptSnippet>,
     #[serde(default)]
     pub settings: Option<serde_json::Value>,
 }

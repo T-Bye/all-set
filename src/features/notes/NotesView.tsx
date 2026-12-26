@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { DEFAULT_FOLDERS } from "@shared/api/seed";
 import { clipWebpageUrl } from "@shared/api/tauriBridge";
+import { SelectMenu } from "@shared/components/SelectMenu";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { BlockType, NavTab, NoteBlock } from "@shared/types/workspace";
 import { createId, getTodayISO } from "@shared/utils/date";
@@ -366,19 +367,27 @@ export function NotesView({
     URL.revokeObjectURL(url);
   };
 
-  const handleImportMdFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = String(reader.result ?? "");
+  const handleImportMdFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
+    let lastPageId: string | null = null;
+    for (const file of files) {
+      const text = await file.text();
       const blocks = markdownToBlocks(text);
-      const title = file.name.replace(/\.md$/i, "");
+      const title = file.name.replace(/\.(md|markdown|txt)$/i, "");
       const page = store.addNotePage(title, "📄", blocks, { folderId: "f-work" });
-      selectAndTouchNote(page.id);
+      lastPageId = page.id;
+    }
+    if (lastPageId) {
+      selectAndTouchNote(lastPageId);
       setEditorMode("blocks");
-    };
-    reader.readAsText(file);
+    }
+    setClipFeedback(
+      isZh
+        ? `已一键导入 ${files.length} 篇笔记`
+        : `Imported ${files.length} ${files.length === 1 ? "note" : "notes"}`
+    );
+    window.setTimeout(() => setClipFeedback(null), 3000);
     e.target.value = "";
   };
 
@@ -517,12 +526,13 @@ export function NotesView({
           </button>
         </div>
 
-        {/* 网页剪藏 + 导入 .md */}
+        {/* 网页剪藏 + 一键批量导入 .md / .txt */}
         <input
           ref={fileInputRef}
           type="file"
+          multiple
           accept=".md,.markdown,.txt"
-          onChange={handleImportMdFile}
+          onChange={(e) => void handleImportMdFile(e)}
           className="hidden"
         />
         <div className="mb-3 grid grid-cols-2 gap-1.5">
@@ -862,24 +872,19 @@ export function NotesView({
                       className="h-3.5 w-3.5"
                       style={{ color: "var(--as-ink-muted)" }}
                     />
-                    <select
-                      data-testid="notes-folder-select"
+                    <SelectMenu
                       value={currentNote.folderId ?? ""}
-                      onChange={(e) =>
-                        store.moveNoteToFolder(
-                          currentNote.id,
-                          e.target.value || null
-                        )
+                      onChange={(val) =>
+                        store.moveNoteToFolder(currentNote.id, val || null)
                       }
-                      className="as-input rounded-lg px-2 py-1 text-xs"
-                    >
-                      <option value="">{isZh ? "未分类" : "Unfiled"}</option>
-                      {folders.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.icon} {f.name}
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: "", label: isZh ? "未分类" : "Unfiled" },
+                        ...folders.map((f) => ({
+                          value: f.id,
+                          label: `${f.icon} ${f.name}`,
+                        })),
+                      ]}
+                    />
                   </div>
 
                   {/* 来源网页徽章 */}

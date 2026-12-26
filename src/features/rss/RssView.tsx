@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   BookmarkPlus,
   Check,
+  Download,
   ExternalLink,
   FileText,
   ListPlus,
@@ -9,6 +10,7 @@ import {
   RefreshCw,
   Rss,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { DEFAULT_RSS_FEEDS } from "@shared/api/seed";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
@@ -33,6 +35,104 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [taskAddedIds, setTaskAddedIds] = useState<Set<string>>(() => new Set());
+  const opmlInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleImportOpml = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const raw = String(reader.result ?? "");
+      const parsed: { title: string; url: string; category?: string }[] = [];
+
+      // 1. Standard OPML / XML (<outline xmlUrl="..."/>)
+      if (raw.includes("<outline") || raw.includes("xmlUrl")) {
+        const doc = new DOMParser().parseFromString(raw, "text/xml");
+        doc.querySelectorAll("outline[xmlUrl], outline[xmlurl]").forEach((el) => {
+          const xmlUrl =
+            el.getAttribute("xmlUrl") ?? el.getAttribute("xmlurl") ?? "";
+          if (!xmlUrl.trim()) return;
+          const title =
+            el.getAttribute("title") ??
+            el.getAttribute("text") ??
+            xmlUrl.replace(/^https?:\/\//, "").split("/")[0];
+          const parentCat =
+            el.parentElement?.getAttribute("title") ??
+            el.parentElement?.getAttribute("text") ??
+            "OPML 导入";
+          parsed.push({ title, url: xmlUrl, category: parentCat });
+        });
+      }
+
+      // 2. JSON array fallback
+      if (parsed.length === 0 && raw.trim().startsWith("[")) {
+        try {
+          const arr = JSON.parse(raw) as { title?: string; url?: string; category?: string }[];
+          for (const item of arr) {
+            if (item.url) {
+              parsed.push({
+                title: item.title ?? "",
+                url: item.url,
+                category: item.category ?? "导入",
+              });
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      // 3. Plain text URL list fallback
+      if (parsed.length === 0) {
+        for (const line of raw.split(/\r?\n/)) {
+          const m = line.match(/(https?:\/\/\S+)/i);
+          if (m) {
+            parsed.push({
+              title: m[1].replace(/^https?:\/\//, "").split("/")[0],
+              url: m[1],
+              category: "导入",
+            });
+          }
+        }
+      }
+
+      const added = store.importRssFeeds(parsed);
+      flash(
+        added > 0
+          ? isZh
+            ? `已一键导入 ${added} 个订阅源`
+            : `Imported ${added} feeds`
+          : isZh
+            ? "未发现新的订阅源（可能已全部订阅）"
+            : "No new feeds found"
+      );
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
+  const handleExportOpml = () => {
+    const esc = (s: string) =>
+      s
+        .replaceAll("&", "&amp;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+    const outlines = feeds
+      .map(
+        (f) =>
+          `    <outline type="rss" text="${esc(f.title)}" title="${esc(f.title)}" xmlUrl="${esc(f.url)}" category="${esc(f.category)}" />`
+      )
+      .join("\n");
+    const opml = `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n  <head><title>All Set Feeds</title></head>\n  <body>\n${outlines}\n  </body>\n</opml>`;
+    const blob = new Blob([opml], { type: "text/xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "all-set-feeds.opml";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const flash = (msg: string) => {
     setNotice(msg);
@@ -312,6 +412,32 @@ export function RssView({ store, onOpenNote }: RssViewProps) {
                 {notice}
               </span>
             )}
+            <input
+              ref={opmlInputRef}
+              type="file"
+              accept=".opml,.xml,.json,.txt"
+              onChange={handleImportOpml}
+              className="hidden"
+            />
+            <button
+              type="button"
+              data-testid="rss-import-opml-btn"
+              onClick={() => opmlInputRef.current?.click()}
+              title={isZh ? "支持导入 OPML / XML / JSON / 链接列表" : "Import OPML / JSON / URLs"}
+              className="as-btn-ghost inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium"
+            >
+              <Upload className="h-3 w-3" />
+              <span>{isZh ? "一键导入" : "Import"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportOpml}
+              title={isZh ? "导出 OPML" : "Export OPML"}
+              className="as-btn-ghost inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium"
+            >
+              <Download className="h-3 w-3" />
+              <span>OPML</span>
+            </button>
             <button
               type="button"
               disabled={refreshingAll}

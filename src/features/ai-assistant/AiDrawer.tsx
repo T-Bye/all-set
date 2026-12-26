@@ -11,6 +11,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { DEFAULT_PROMPTS } from "@shared/api/seed";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import { createId } from "@shared/utils/date";
 import {
@@ -268,26 +269,47 @@ export function AiDrawer({ open, onClose, store, onOpenSettings }: AiDrawerProps
           ))}
         </div>
 
-        {/* 底部输入框 */}
+        {/* 底部输入框 + 常用提示语快捷胶囊 */}
         <div
-          className="flex items-center gap-2 border-t p-3.5"
-          style={{ borderColor: "var(--as-border)" }}
+          className="border-t p-3.5"
+          style={{ borderColor: "var(--as-hairline)" }}
         >
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void runPrompt(input)}
-            placeholder={t("aiInputPlaceholder")}
-            className="as-input flex-1 rounded-xl px-3 py-2 text-xs"
-          />
-          <button
-            type="button"
-            disabled={loading || !input.trim()}
-            onClick={() => void runPrompt(input)}
-            className="as-btn-primary rounded-xl p-2 disabled:opacity-40"
-          >
-            <Send className="h-4 w-4" />
-          </button>
+          {(workspace.prompts ?? DEFAULT_PROMPTS).length > 0 && (
+            <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
+              {(workspace.prompts ?? DEFAULT_PROMPTS).slice(0, 6).map((pr) => (
+                <button
+                  key={pr.id}
+                  type="button"
+                  onClick={() => setInput(pr.content)}
+                  className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium transition hover:border-[var(--as-accent)]"
+                  style={{
+                    borderColor: "var(--as-hairline)",
+                    backgroundColor: "var(--as-surface-subtle)",
+                    color: "var(--as-ink-secondary)",
+                  }}
+                >
+                  {pr.title}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void runPrompt(input)}
+              placeholder={t("aiInputPlaceholder")}
+              className="as-input flex-1 rounded-xl px-3 py-2 text-xs"
+            />
+            <button
+              type="button"
+              disabled={loading || !input.trim()}
+              onClick={() => void runPrompt(input)}
+              className="as-btn-primary rounded-xl p-2 disabled:opacity-40"
+            >
+              <Send className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </aside>
     </div>

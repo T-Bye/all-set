@@ -420,23 +420,42 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
                       }}
                       className="min-h-[104px] cursor-pointer border-r border-b p-2 transition hover:bg-[var(--as-surface-subtle)]/70"
                       style={{
-                        borderColor: "var(--as-border)",
-                        opacity: inMonth ? 1 : 0.45,
+                        borderColor: isToday ? "var(--as-accent)" : "var(--as-hairline)",
+                        backgroundColor: isToday
+                          ? "color-mix(in oklab, var(--as-accent) 7%, var(--as-surface))"
+                          : undefined,
+                        boxShadow: isToday
+                          ? "inset 0 0 0 1.5px var(--as-accent)"
+                          : undefined,
+                        opacity: inMonth ? 1 : 0.42,
                       }}
                     >
-                      <span
-                        className="tabular-nums inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold"
-                        style={
-                          isToday
-                            ? {
-                                backgroundColor: "var(--as-accent)",
-                                color: "var(--as-accent-fg)",
-                              }
-                            : undefined
-                        }
-                      >
-                        {Number(iso.slice(8, 10))}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="tabular-nums inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold"
+                          style={
+                            isToday
+                              ? {
+                                  backgroundColor: "var(--as-accent)",
+                                  color: "var(--as-accent-fg)",
+                                }
+                              : undefined
+                          }
+                        >
+                          {Number(iso.slice(8, 10))}
+                        </span>
+                        {isToday && (
+                          <span
+                            className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                            style={{
+                              backgroundColor: "var(--as-accent-soft)",
+                              color: "var(--as-accent)",
+                            }}
+                          >
+                            {t("today")}
+                          </span>
+                        )}
+                      </div>
                       <div className="mt-1 space-y-1">
                         {evs.slice(0, 3).map((ev) => {
                           const st = COLOR_STYLES[ev.color] ?? COLOR_STYLES.indigo;
@@ -494,19 +513,43 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
                         type="button"
                         onClick={() => setAnchorDate(iso)}
                         style={{
-                          borderColor: "var(--as-border)",
-                          backgroundColor: isAnchor
-                            ? "var(--as-accent-soft)"
-                            : "transparent",
+                          borderColor: "var(--as-hairline)",
+                          backgroundColor: isToday
+                            ? "color-mix(in oklab, var(--as-accent) 12%, var(--as-surface))"
+                            : isAnchor
+                              ? "var(--as-nav-active-bg)"
+                              : "transparent",
+                          borderBottom: isToday
+                            ? "2px solid var(--as-accent)"
+                            : undefined,
                         }}
-                        className="flex flex-col items-center border-r py-2 text-xs last:border-r-0"
+                        className="flex flex-col items-center justify-center gap-0.5 border-r py-2 text-xs last:border-r-0"
                       >
-                        <span
-                          className="tabular-nums font-semibold"
-                          style={isToday ? { color: "var(--as-accent)" } : undefined}
-                        >
-                          {formatShortLabel(iso, locale)}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`tabular-nums font-semibold ${
+                              isToday ? "rounded-full px-2 py-0.5" : ""
+                            }`}
+                            style={
+                              isToday
+                                ? {
+                                    backgroundColor: "var(--as-accent)",
+                                    color: "var(--as-accent-fg)",
+                                  }
+                                : undefined
+                            }
+                          >
+                            {formatShortLabel(iso, locale)}
+                          </span>
+                          {isToday && (
+                            <span
+                              className="text-[10px] font-semibold"
+                              style={{ color: "var(--as-accent)" }}
+                            >
+                              {t("today")}
+                            </span>
+                          )}
+                        </div>
                       </button>
                     );
                   })}
@@ -542,15 +585,45 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
 
                     {visibleDates.map((iso) => {
                       const evs = eventsByDate.get(iso) ?? [];
+                      const isTodayCol = iso === today;
+                      const now = new Date();
+                      const nowMin = now.getHours() * 60 + now.getMinutes();
+                      const nowTopPx =
+                        ((nowMin - START_HOUR * 60) / 60) * HOUR_HEIGHT;
+                      const showNow =
+                        isTodayCol &&
+                        nowMin >= START_HOUR * 60 &&
+                        nowMin <= END_HOUR * 60;
                       return (
                         <div
                           key={iso}
                           className="relative border-r last:border-r-0"
                           style={{
                             height: `${HOURS.length * HOUR_HEIGHT}px`,
-                            borderColor: "var(--as-border)",
+                            borderColor: "var(--as-hairline)",
+                            backgroundColor: isTodayCol
+                              ? "color-mix(in oklab, var(--as-accent) 4%, transparent)"
+                              : undefined,
                           }}
                         >
+                          {showNow && (
+                            <>
+                              <span
+                                className="pointer-events-none absolute -left-1 z-20 h-2 w-2 -translate-y-1 rounded-full"
+                                style={{
+                                  top: `${nowTopPx}px`,
+                                  backgroundColor: "var(--as-warm)",
+                                }}
+                              />
+                              <div
+                                className="pointer-events-none absolute inset-x-0 z-[5] h-[1.5px] opacity-80"
+                                style={{
+                                  top: `${nowTopPx}px`,
+                                  backgroundColor: "var(--as-warm)",
+                                }}
+                              />
+                            </>
+                          )}
                           {HOURS.map((h, idx) => {
                             const isHover =
                               hoverSlot?.date === iso && hoverSlot?.hour === h;

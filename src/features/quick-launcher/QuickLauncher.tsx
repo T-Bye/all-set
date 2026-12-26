@@ -3,8 +3,10 @@ import {
   Bot,
   CalendarDays,
   CheckSquare,
+  Copy,
   FileText,
   Flame,
+  Globe,
   Languages,
   Moon,
   Palette,
@@ -13,6 +15,7 @@ import {
   Search,
   Sun,
 } from "lucide-react";
+import { DEFAULT_BOOKMARKS, DEFAULT_PROMPTS } from "@shared/api/seed";
 import { COLOR_PALETTES } from "@shared/theme/palettes";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { NavTab } from "@shared/types/workspace";
@@ -148,7 +151,57 @@ export function QuickLauncher({
       },
     ];
 
-    const results: LauncherRow[] = [];
+    const bookmarks = workspace.bookmarks ?? DEFAULT_BOOKMARKS;
+    const prompts = workspace.prompts ?? DEFAULT_PROMPTS;
+    const pinnedRows: LauncherRow[] = [];
+
+    // 置顶网站 & 置顶提示语：不输字即可一键直达，输入时全局模糊匹配
+    for (const bm of bookmarks) {
+      const match =
+        !q
+          ? Boolean(bm.pinned)
+          : bm.title.toLowerCase().includes(q) ||
+            bm.url.toLowerCase().includes(q) ||
+            bm.category.toLowerCase().includes(q);
+      if (match) {
+        pinnedRows.push({
+          id: `r-bm-${bm.id}`,
+          group: "result",
+          label: bm.title,
+          sub: locale === "zh-CN" ? `打开网站 · ${bm.category}` : `Open · ${bm.category}`,
+          icon: Globe,
+          run: () => {
+            window.open(bm.url, "_blank", "noopener,noreferrer");
+            onClose();
+          },
+        });
+      }
+    }
+
+    for (const pr of prompts) {
+      const match =
+        !q
+          ? Boolean(pr.pinned)
+          : pr.title.toLowerCase().includes(q) ||
+            pr.content.toLowerCase().includes(q) ||
+            pr.category.toLowerCase().includes(q);
+      if (match) {
+        pinnedRows.push({
+          id: `r-pr-${pr.id}`,
+          group: "result",
+          label: pr.title,
+          sub: locale === "zh-CN" ? `回车复制 · ${pr.category}` : `Copy · ${pr.category}`,
+          icon: Copy,
+          run: () => {
+            void navigator.clipboard?.writeText(pr.content).catch(() => {});
+            store.bumpPromptUsage(pr.id);
+            onClose();
+          },
+        });
+      }
+    }
+
+    const results: LauncherRow[] = [...pinnedRows];
     for (const task of workspace.tasks) {
       if (!q || task.title.toLowerCase().includes(q)) {
         results.push({
@@ -216,7 +269,9 @@ export function QuickLauncher({
       ? actions.filter((a) => a.id === "act-task" || a.label.toLowerCase().includes(q))
       : actions;
 
-    return [...filteredActions, ...results.slice(0, 12)];
+    return q
+      ? [...results.slice(0, 12), ...filteredActions]
+      : [...pinnedRows.slice(0, 8), ...filteredActions, ...results.slice(pinnedRows.length, pinnedRows.length + 6)];
   }, [query, workspace, settings.theme, locale, store, onNavigate, onOpenNote, onOpenAi, onToggleMiniTray, onClose, t]);
 
   useEffect(() => {

@@ -1,4 +1,5 @@
 import {
+  Bookmark,
   CalendarDays,
   Command,
   FileText,
@@ -29,6 +30,7 @@ const PRIMARY_NAV: { id: NavTab; labelKey: I18nKey; icon: typeof Sparkles }[] = 
   { id: "habits", labelKey: "navHabits", icon: Flame },
   { id: "notes", labelKey: "navNotes", icon: FileText },
   { id: "rss", labelKey: "navRss", icon: Rss },
+  { id: "vault", labelKey: "navVault", icon: Bookmark },
 ];
 
 export function Sidebar({

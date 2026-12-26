@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { SelectMenu } from "@shared/components/SelectMenu";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { Priority, TaskItem, TaskStatus } from "@shared/types/workspace";
 import { createId, getTodayISO } from "@shared/utils/date";
@@ -159,30 +160,26 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
             />
           </div>
 
-          <select
+          <SelectMenu<"all" | Priority>
             value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value as "all" | Priority)}
-            className="as-input rounded-xl px-2.5 py-1.5 text-xs"
-          >
-            <option value="all">{t("all")}</option>
-            <option value="high">{t("priorityHigh")}</option>
-            <option value="medium">{t("priorityMedium")}</option>
-            <option value="low">{t("priorityLow")}</option>
-          </select>
+            onChange={setPriorityFilter}
+            options={[
+              { value: "all", label: t("all") },
+              { value: "high", label: t("priorityHigh"), dotColor: "var(--as-warm)" },
+              { value: "medium", label: t("priorityMedium"), dotColor: "var(--as-ochre)" },
+              { value: "low", label: t("priorityLow"), dotColor: "var(--as-ink-muted)" },
+            ]}
+          />
 
           {allTags.length > 0 && (
-            <select
+            <SelectMenu
               value={tagFilter}
-              onChange={(e) => setTagFilter(e.target.value)}
-              className="as-input rounded-xl px-2.5 py-1.5 text-xs"
-            >
-              <option value="all">#{t("all")}</option>
-              {allTags.map((tg) => (
-                <option key={tg} value={tg}>
-                  #{tg}
-                </option>
-              ))}
-            </select>
+              onChange={setTagFilter}
+              options={[
+                { value: "all", label: `#${t("all")}` },
+                ...allTags.map((tg) => ({ value: tg, label: `#${tg}` })),
+              ]}
+            />
           )}
         </div>
 
@@ -194,15 +191,16 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
             placeholder={t("newTaskPlaceholder")}
             className="as-input min-w-44 flex-1 rounded-xl px-3 py-1.5 text-xs sm:max-w-72"
           />
-          <select
+          <SelectMenu<Priority>
             value={newPriority}
-            onChange={(e) => setNewPriority(e.target.value as Priority)}
-            className="as-input rounded-xl px-2 py-1.5 text-xs"
-          >
-            <option value="high">{t("priorityHigh")}</option>
-            <option value="medium">{t("priorityMedium")}</option>
-            <option value="low">{t("priorityLow")}</option>
-          </select>
+            onChange={setNewPriority}
+            align="right"
+            options={[
+              { value: "high", label: t("priorityHigh"), dotColor: "var(--as-warm)" },
+              { value: "medium", label: t("priorityMedium"), dotColor: "var(--as-ochre)" },
+              { value: "low", label: t("priorityLow"), dotColor: "var(--as-ink-muted)" },
+            ]}
+          />
           <button
             type="button"
             onClick={handleQuickCreate}
@@ -260,6 +258,17 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {task.dueDate === getTodayISO() && (
+                    <span
+                      className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: "var(--as-accent)",
+                        color: "var(--as-accent-fg)",
+                      }}
+                    >
+                      {t("today")}
+                    </span>
+                  )}
                   {task.subtasks.length > 0 && (
                     <span
                       className="tabular-nums rounded-md px-2 py-0.5 text-[11px]"
@@ -467,32 +476,30 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
               />
 
               <div className="grid grid-cols-3 gap-2">
-                <select
+                <SelectMenu<TaskStatus>
                   value={selectedTask.status}
-                  onChange={(e) =>
-                    store.updateTask(selectedTask.id, {
-                      status: e.target.value as TaskStatus,
-                    })
+                  size="md"
+                  onChange={(status) =>
+                    store.updateTask(selectedTask.id, { status })
                   }
-                  className="as-input rounded-xl px-2.5 py-2 text-xs"
-                >
-                  <option value="todo">{t("statusTodo")}</option>
-                  <option value="in_progress">{t("statusInProgress")}</option>
-                  <option value="done">{t("statusDone")}</option>
-                </select>
-                <select
+                  options={[
+                    { value: "todo", label: t("statusTodo"), dotColor: "var(--as-ink-muted)" },
+                    { value: "in_progress", label: t("statusInProgress"), dotColor: "var(--as-accent)" },
+                    { value: "done", label: t("statusDone"), dotColor: "var(--as-sage)" },
+                  ]}
+                />
+                <SelectMenu<Priority>
                   value={selectedTask.priority}
-                  onChange={(e) =>
-                    store.updateTask(selectedTask.id, {
-                      priority: e.target.value as Priority,
-                    })
+                  size="md"
+                  onChange={(priority) =>
+                    store.updateTask(selectedTask.id, { priority })
                   }
-                  className="as-input rounded-xl px-2.5 py-2 text-xs"
-                >
-                  <option value="high">{t("priorityHigh")}</option>
-                  <option value="medium">{t("priorityMedium")}</option>
-                  <option value="low">{t("priorityLow")}</option>
-                </select>
+                  options={[
+                    { value: "high", label: t("priorityHigh"), dotColor: "var(--as-warm)" },
+                    { value: "medium", label: t("priorityMedium"), dotColor: "var(--as-ochre)" },
+                    { value: "low", label: t("priorityLow"), dotColor: "var(--as-ink-muted)" },
+                  ]}
+                />
                 <input
                   type="date"
                   value={selectedTask.dueDate ?? ""}
@@ -517,22 +524,23 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
                   placeholder={t("taskTags")}
                   className="as-input rounded-xl px-3 py-2 text-xs"
                 />
-                <select
+                <SelectMenu
                   value={selectedTask.linkedNoteId ?? ""}
-                  onChange={(e) =>
+                  size="md"
+                  align="right"
+                  onChange={(val) =>
                     store.updateTask(selectedTask.id, {
-                      linkedNoteId: e.target.value || undefined,
+                      linkedNoteId: val || undefined,
                     })
                   }
-                  className="as-input rounded-xl px-2.5 py-2 text-xs"
-                >
-                  <option value="">{t("noLinkedNote")}</option>
-                  {workspace.notes.map((n) => (
-                    <option key={n.id} value={n.id}>
-                      {n.icon} {n.title}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: t("noLinkedNote") },
+                    ...workspace.notes.map((n) => ({
+                      value: n.id,
+                      label: `${n.icon} ${n.title}`,
+                    })),
+                  ]}
+                />
               </div>
 
               {/* 子任务清单 */}

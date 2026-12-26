@@ -10,7 +10,9 @@ import {
 } from "@shared/types/workspace";
 import {
   createSeedWorkspace,
+  DEFAULT_BOOKMARKS,
   DEFAULT_FOLDERS,
+  DEFAULT_PROMPTS,
   DEFAULT_RSS_FEEDS,
   DEFAULT_SETTINGS,
   DEFAULT_SYNC_SETTINGS,
@@ -73,10 +75,23 @@ export function migrateWorkspaceSnapshot(
       ]
     : raw.rssFeeds;
 
+  const bookmarks =
+    raw.bookmarks && raw.bookmarks.length > 0 ? raw.bookmarks : DEFAULT_BOOKMARKS;
+  const prompts =
+    raw.prompts && raw.prompts.length > 0 ? raw.prompts : DEFAULT_PROMPTS;
+  const needsVaultHydrate = !raw.bookmarks || !raw.prompts;
+
   if (fromVersion >= CURRENT_SCHEMA_VERSION && raw.deviceId) {
     return {
-      snapshot: { ...raw, folders, rssFeeds, settings: mergedSettings },
-      migrated: isLegacyDefaultFeeds,
+      snapshot: {
+        ...raw,
+        folders,
+        rssFeeds,
+        bookmarks,
+        prompts,
+        settings: mergedSettings,
+      },
+      migrated: isLegacyDefaultFeeds || needsVaultHydrate,
       fromVersion,
     };
   }
@@ -119,6 +134,8 @@ export function migrateWorkspaceSnapshot(
     })),
     folders,
     rssFeeds,
+    bookmarks,
+    prompts,
     settings: mergedSettings,
   };
 

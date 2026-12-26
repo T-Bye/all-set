@@ -1,6 +1,8 @@
 import {
   CURRENT_SCHEMA_VERSION,
+  type BookmarkItem,
   type NoteFolder,
+  type PromptSnippet,
   type RssFeed,
   type SyncSettings,
   type UserSettings,
@@ -186,6 +188,90 @@ export const DEFAULT_RSS_FEEDS: RssFeed[] = [
     url: "https://www.gcores.com/rss",
     category: "文化生活",
     items: [],
+  },
+];
+
+export const DEFAULT_BOOKMARKS: BookmarkItem[] = [
+  {
+    id: "bm-1",
+    title: "GitHub",
+    url: "https://github.com",
+    category: "开发",
+    pinned: true,
+  },
+  {
+    id: "bm-2",
+    title: "DeepSeek",
+    url: "https://chat.deepseek.com",
+    category: "AI",
+    pinned: true,
+  },
+  {
+    id: "bm-3",
+    title: "MDN Web Docs",
+    url: "https://developer.mozilla.org",
+    category: "开发",
+    pinned: true,
+  },
+  {
+    id: "bm-4",
+    title: "Hacker News",
+    url: "https://news.ycombinator.com",
+    category: "资讯",
+    pinned: true,
+  },
+  {
+    id: "bm-5",
+    title: "少数派",
+    url: "https://sspai.com",
+    category: "效率",
+    pinned: false,
+  },
+  {
+    id: "bm-6",
+    title: "Excalidraw",
+    url: "https://excalidraw.com",
+    category: "工具",
+    pinned: false,
+  },
+];
+
+export const DEFAULT_PROMPTS: PromptSnippet[] = [
+  {
+    id: "pr-1",
+    title: "精简润色中文",
+    category: "写作",
+    pinned: true,
+    usageCount: 5,
+    content:
+      "请帮我润色下面这段文字：保留核心意思，删除废话和套话，让表达更直接、克制、有条理，直接输出修改后的结果：",
+  },
+  {
+    id: "pr-2",
+    title: "代码审查与隐患排查",
+    category: "编程",
+    pinned: true,
+    usageCount: 4,
+    content:
+      "请作为资深工程师审查以下代码，重点指出：1) 潜在边界 Bug 与并发问题；2) 性能瓶颈；3) 更简洁的写法，并给出可直接替换的修改片段：",
+  },
+  {
+    id: "pr-3",
+    title: "会议纪要提炼行动项",
+    category: "复盘",
+    pinned: true,
+    usageCount: 3,
+    content:
+      "请把以下会议记录整理为三部分：1) 核心结论（不超过 5 条）；2) 待办行动项（含负责人与截止时间）；3) 悬而未决的风险点：",
+  },
+  {
+    id: "pr-4",
+    title: "深度拆解主题（带变量）",
+    category: "学习",
+    pinned: false,
+    usageCount: 1,
+    content:
+      "请用通俗清晰的结构拆解「{{主题}}」：先用一句话说清本质，再列出 3 个核心原理、1 个真实案例，以及最容易踩的 2 个误区。",
   },
 ];
 
@@ -501,6 +587,8 @@ export function createSeedWorkspace(deviceId = "dev-local"): WorkspaceSnapshot {
     ],
     folders: DEFAULT_FOLDERS,
     rssFeeds: DEFAULT_RSS_FEEDS,
+    bookmarks: DEFAULT_BOOKMARKS,
+    prompts: DEFAULT_PROMPTS,
     settings: DEFAULT_SETTINGS,
   };
 }

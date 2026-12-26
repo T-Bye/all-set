@@ -26,6 +26,7 @@ import {
   runWebdavSync,
 } from "@shared/api/tauriBridge";
 import { COLOR_PALETTES } from "@shared/theme/palettes";
+import { SelectMenu } from "@shared/components/SelectMenu";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type {
   Locale,
@@ -611,21 +612,18 @@ export function SettingsView({ store }: SettingsViewProps) {
                 <span style={{ color: "var(--as-ink-muted)" }}>
                   {t("syncConflictLabel")}
                 </span>
-                <select
+                <SelectMenu<SyncConflictPolicy>
                   value={syncCfg.conflictPolicy}
-                  onChange={(e) =>
+                  onChange={(conflictPolicy) =>
                     store.updateSettings({
-                      sync: {
-                        ...syncCfg,
-                        conflictPolicy: e.target.value as SyncConflictPolicy,
-                      },
+                      sync: { ...syncCfg, conflictPolicy },
                     })
                   }
-                  className="as-input rounded-lg px-2.5 py-1 text-xs"
-                >
-                  <option value="keep_copy">{t("syncConflictKeepCopy")}</option>
-                  <option value="lww">{t("syncConflictLww")}</option>
-                </select>
+                  options={[
+                    { value: "keep_copy", label: t("syncConflictKeepCopy") },
+                    { value: "lww", label: t("syncConflictLww") },
+                  ]}
+                />
               </div>
 
               <button

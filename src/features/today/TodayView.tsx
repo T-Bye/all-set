@@ -162,10 +162,19 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
     <div className="mx-auto max-w-[1360px] space-y-6">
       {/* Editorial Date Hero — replaces noisy KPI dashboard cards */}
       <div className="flex flex-wrap items-end justify-between gap-4 px-0.5">
-        <div className="flex items-baseline gap-3">
+        <div className="flex items-center gap-2.5">
           <h1 className="text-[26px] font-semibold tracking-[-0.03em]">
             {dateHeading}
           </h1>
+          <span
+            className="rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold"
+            style={{
+              backgroundColor: "var(--as-accent)",
+              color: "var(--as-accent-fg)",
+            }}
+          >
+            {t("today")}
+          </span>
           <span
             className="text-[14px] font-medium"
             style={{ color: "var(--as-ink-muted)" }}

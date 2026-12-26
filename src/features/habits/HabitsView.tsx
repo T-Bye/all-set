@@ -182,31 +182,53 @@ export function HabitsView({ store }: HabitsViewProps) {
 
               <div className="mt-4">
                 <div
-                  className="mb-2 text-[11px]"
+                  className="mb-2 flex items-center justify-between text-[11px]"
                   style={{ color: "var(--as-ink-muted)" }}
                 >
-                  {t("last28Days")}
+                  <span>{t("last28Days")}</span>
+                  <span
+                    className="inline-flex items-center gap-1 font-semibold"
+                    style={{ color: "var(--as-accent)" }}
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: "var(--as-accent)" }}
+                    />
+                    {t("today")} ({today.slice(5)})
+                  </span>
                 </div>
                 <div className="grid grid-cols-14 gap-1.5">
                   {days28.map((iso) => {
                     const active = habit.completedDates.includes(iso);
+                    const isTodayCell = iso === today;
                     return (
                       <button
                         key={iso}
                         type="button"
-                        title={iso}
+                        title={isTodayCell ? `${iso} (${t("today")})` : iso}
                         onClick={() => store.toggleHabitDate(habit.id, iso)}
-                        className="aspect-square rounded-md transition hover:scale-110"
+                        className="relative flex aspect-square items-center justify-center rounded-md transition hover:scale-110"
                         style={{
                           backgroundColor: active
                             ? swatch
-                            : "var(--as-surface-subtle)",
-                          border:
-                            iso === today
-                              ? "1.5px solid var(--as-ink)"
-                              : "1px solid var(--as-border)",
+                            : isTodayCell
+                              ? "var(--as-accent-soft)"
+                              : "var(--as-surface-subtle)",
+                          border: isTodayCell
+                            ? "2px solid var(--as-accent)"
+                            : "1px solid var(--as-hairline)",
+                          boxShadow: isTodayCell
+                            ? "0 0 0 2px var(--as-surface), 0 0 0 3.5px var(--as-accent)"
+                            : undefined,
                         }}
-                      />
+                      >
+                        {isTodayCell && !active && (
+                          <span
+                            className="h-1.5 w-1.5 rounded-full"
+                            style={{ backgroundColor: "var(--as-accent)" }}
+                          />
+                        )}
+                      </button>
                     );
                   })}
                 </div>

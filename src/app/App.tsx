@@ -8,6 +8,7 @@ import { TasksView } from "@features/tasks/TasksView";
 import { HabitsView } from "@features/habits/HabitsView";
 import { NotesView } from "@features/notes/NotesView";
 import { RssView } from "@features/rss/RssView";
+import { VaultView } from "@features/vault/VaultView";
 import { QuickLauncher } from "@features/quick-launcher/QuickLauncher";
 import { AiDrawer } from "@features/ai-assistant/AiDrawer";
 import { SettingsView } from "@features/settings/SettingsView";
@@ -23,6 +24,7 @@ const TAB_TITLE_KEYS: Record<NavTab, I18nKey> = {
   habits: "navHabits",
   notes: "navNotes",
   rss: "navRss",
+  vault: "navVault",
   settings: "navSettings",
 };
 
@@ -43,6 +45,21 @@ export default function App() {
     });
     return () => cleanup?.();
   }, []);
+
+  useEffect(() => {
+    const openCount = store.workspace.tasks.filter((x) => !x.completed).length;
+    const tabLabel = t(TAB_TITLE_KEYS[activeTab]);
+    const isZh = store.locale === "zh-CN";
+    if (activeTab === "today") {
+      document.title = isZh
+        ? `${tabLabel} (${openCount} 待办) · All Set — 日程、任务与笔记工作台`
+        : `${tabLabel} (${openCount} open) · All Set — Local-First Workspace`;
+    } else {
+      document.title = isZh
+        ? `${tabLabel} · All Set — 本地优先效率工作台`
+        : `${tabLabel} · All Set — Local-First Workspace`;
+    }
+  }, [activeTab, store.workspace.tasks, store.locale, t]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -201,6 +218,7 @@ export default function App() {
           {activeTab === "rss" && (
             <RssView store={store} onOpenNote={handleOpenNote} />
           )}
+          {activeTab === "vault" && <VaultView store={store} />}
           {activeTab === "settings" && <SettingsView store={store} />}
         </main>
       </div>

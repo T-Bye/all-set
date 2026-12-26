@@ -9,7 +9,9 @@ import {
 } from "@shared/api/tauriBridge";
 import {
   createSeedWorkspace,
+  DEFAULT_BOOKMARKS,
   DEFAULT_FOLDERS,
+  DEFAULT_PROMPTS,
   DEFAULT_RSS_FEEDS,
   DEFAULT_SETTINGS,
   DEFAULT_SYNC_SETTINGS,
@@ -17,6 +19,7 @@ import {
 import type {
   AppInfo,
   BlockType,
+  BookmarkItem,
   CalendarEvent,
   EventColor,
   HabitItem,
@@ -24,6 +27,7 @@ import type {
   NoteFolder,
   NotePage,
   Priority,
+  PromptSnippet,
   RssArticle,
   RssFeed,
   StorageStatus,
@@ -563,6 +567,195 @@ export function useWorkspace() {
     [commit, workspace.deviceId]
   );
 
+  // --- Bulk RSS Import ---
+  const importRssFeeds = useCallback(
+    (incoming: { title: string; url: string; category?: string }[]): number => {
+      let added = 0;
+      commit((prev) => {
+        const existing = prev.rssFeeds ?? DEFAULT_RSS_FEEDS;
+        const urlSet = new Set(existing.map((f) => f.url.trim().toLowerCase()));
+        const nextNew: RssFeed[] = [];
+        for (const item of incoming) {
+          const cleanUrl = item.url.trim();
+          if (!cleanUrl || urlSet.has(cleanUrl.toLowerCase())) continue;
+          urlSet.add(cleanUrl.toLowerCase());
+          nextNew.push({
+            id: createId("feed"),
+            title: item.title.trim() || cleanUrl.replace(/^https?:\/\//, "").split("/")[0],
+            url: cleanUrl,
+            category: item.category?.trim() || "导入",
+            items: [],
+          });
+        }
+        added = nextNew.length;
+        return { ...prev, rssFeeds: [...nextNew, ...existing] };
+      });
+      return added;
+    },
+    [commit]
+  );
+
+  // --- Bookmarks & Prompts (Vault) ---
+  const addBookmark = useCallback(
+    (payload: { title: string; url: string; category?: string; pinned?: boolean }) => {
+      const rawUrl = payload.url.trim();
+      const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+      const item: BookmarkItem = {
+        id: createId("bm"),
+        title:
+          payload.title.trim() ||
+          normalizedUrl.replace(/^https?:\/\//, "").split("/")[0],
+        url: normalizedUrl,
+        category: payload.category?.trim() || "常用",
+        pinned: payload.pinned ?? false,
+        ...stamp(),
+      };
+      commit((prev) => ({
+        ...prev,
+        bookmarks: [item, ...(prev.bookmarks ?? DEFAULT_BOOKMARKS)],
+      }));
+      return item;
+    },
+    [commit, workspace.deviceId]
+  );
+
+  const updateBookmark = useCallback(
+    (id: string, patch: Partial<BookmarkItem>) => {
+      commit((prev) => ({
+        ...prev,
+        bookmarks: (prev.bookmarks ?? DEFAULT_BOOKMARKS).map((b) =>
+          b.id === id ? { ...b, ...patch, updatedAt: Date.now() } : b
+        ),
+      }));
+    },
+    [commit]
+  );
+
+  const deleteBookmark = useCallback(
+    (id: string) => {
+      commit((prev) => ({
+        ...prev,
+        bookmarks: (prev.bookmarks ?? DEFAULT_BOOKMARKS).filter((b) => b.id !== id),
+      }));
+    },
+    [commit]
+  );
+
+  const importBookmarks = useCallback(
+    (incoming: { title: string; url: string; category?: string }[]): number => {
+      let added = 0;
+      commit((prev) => {
+        const existing = prev.bookmarks ?? DEFAULT_BOOKMARKS;
+        const urlSet = new Set(existing.map((b) => b.url.trim().toLowerCase()));
+        const nextNew: BookmarkItem[] = [];
+        for (const item of incoming) {
+          const rawUrl = item.url.trim();
+          if (!/^https?:\/\//i.test(rawUrl)) continue;
+          if (urlSet.has(rawUrl.toLowerCase())) continue;
+          urlSet.add(rawUrl.toLowerCase());
+          nextNew.push({
+            id: createId("bm"),
+            title:
+              item.title.trim() ||
+              rawUrl.replace(/^https?:\/\//, "").split("/")[0],
+            url: rawUrl,
+            category: item.category?.trim() || "导入",
+            pinned: false,
+            updatedAt: Date.now(),
+            deletedAt: null,
+          });
+        }
+        added = nextNew.length;
+        return { ...prev, bookmarks: [...nextNew, ...existing] };
+      });
+      return added;
+    },
+    [commit]
+  );
+
+  const addPrompt = useCallback(
+    (payload: { title: string; content: string; category?: string; pinned?: boolean }) => {
+      const item: PromptSnippet = {
+        id: createId("pr"),
+        title: payload.title.trim() || "新提示语",
+        content: payload.content.trim(),
+        category: payload.category?.trim() || "常用",
+        pinned: payload.pinned ?? false,
+        usageCount: 0,
+        ...stamp(),
+      };
+      commit((prev) => ({
+        ...prev,
+        prompts: [item, ...(prev.prompts ?? DEFAULT_PROMPTS)],
+      }));
+      return item;
+    },
+    [commit, workspace.deviceId]
+  );
+
+  const updatePrompt = useCallback(
+    (id: string, patch: Partial<PromptSnippet>) => {
+      commit((prev) => ({
+        ...prev,
+        prompts: (prev.prompts ?? DEFAULT_PROMPTS).map((p) =>
+          p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p
+        ),
+      }));
+    },
+    [commit]
+  );
+
+  const deletePrompt = useCallback(
+    (id: string) => {
+      commit((prev) => ({
+        ...prev,
+        prompts: (prev.prompts ?? DEFAULT_PROMPTS).filter((p) => p.id !== id),
+      }));
+    },
+    [commit]
+  );
+
+  const bumpPromptUsage = useCallback(
+    (id: string) => {
+      commit((prev) => ({
+        ...prev,
+        prompts: (prev.prompts ?? DEFAULT_PROMPTS).map((p) =>
+          p.id === id
+            ? { ...p, usageCount: (p.usageCount ?? 0) + 1, updatedAt: Date.now() }
+            : p
+        ),
+      }));
+    },
+    [commit]
+  );
+
+  const importPrompts = useCallback(
+    (incoming: { title: string; content: string; category?: string }[]): number => {
+      let added = 0;
+      commit((prev) => {
+        const existing = prev.prompts ?? DEFAULT_PROMPTS;
+        const nextNew: PromptSnippet[] = [];
+        for (const item of incoming) {
+          if (!item.content.trim()) continue;
+          nextNew.push({
+            id: createId("pr"),
+            title: item.title.trim() || item.content.trim().slice(0, 18),
+            content: item.content.trim(),
+            category: item.category?.trim() || "导入",
+            pinned: false,
+            usageCount: 0,
+            updatedAt: Date.now(),
+            deletedAt: null,
+          });
+        }
+        added = nextNew.length;
+        return { ...prev, prompts: [...nextNew, ...existing] };
+      });
+      return added;
+    },
+    [commit]
+  );
+
   // --- Settings & Import/Reset ---
   const updateSettings = useCallback(
     (patch: Partial<UserSettings>) => {
@@ -641,6 +834,16 @@ export function useWorkspace() {
     deleteRssFeed,
     markRssArticleRead,
     saveRssArticleToNote,
+    importRssFeeds,
+    addBookmark,
+    updateBookmark,
+    deleteBookmark,
+    importBookmarks,
+    addPrompt,
+    updatePrompt,
+    deletePrompt,
+    bumpPromptUsage,
+    importPrompts,
     updateSettings,
     replaceWorkspace,
     resetDemoWorkspace,

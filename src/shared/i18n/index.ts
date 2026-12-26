@@ -3,11 +3,13 @@ import type { Locale } from "@shared/types/workspace";
 const zhCN = {
   // Navigation (2-word intuitive names)
   navToday: "今天",
+  today: "今天",
   navCalendar: "日历",
   navTasks: "任务",
   navHabits: "习惯",
   navNotes: "笔记",
   navRss: "订阅",
+  navVault: "常用",
   navSettings: "设置",
 
   // Header & Sidebar
@@ -177,11 +179,13 @@ export type I18nKey = keyof typeof zhCN;
 
 const enUS: Record<I18nKey, string> = {
   navToday: "Today",
+  today: "Today",
   navCalendar: "Calendar",
   navTasks: "Tasks",
   navHabits: "Habits",
   navNotes: "Notes",
   navRss: "Feeds",
+  navVault: "Pinned",
   navSettings: "Settings",
 
   quickAddPlaceholder: "Add a task...",

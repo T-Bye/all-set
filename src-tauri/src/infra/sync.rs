@@ -1,6 +1,6 @@
 use crate::domain::{
-    CalendarEvent, HabitItem, NoteBlock, NoteFolder, NotePage, RssFeed, TaskItem,
-    WorkspaceSnapshot, CURRENT_SCHEMA_VERSION,
+    BookmarkItem, CalendarEvent, HabitItem, NoteBlock, NoteFolder, NotePage, PromptSnippet,
+    RssFeed, TaskItem, WorkspaceSnapshot, CURRENT_SCHEMA_VERSION,
 };
 use crate::error::AppError;
 use serde::Serialize;
@@ -220,6 +220,34 @@ pub fn merge_snapshots(
         },
     );
 
+    let bookmarks: Vec<BookmarkItem> = merge_lww_vec(
+        local.bookmarks.clone(),
+        remote.bookmarks.clone(),
+        |b| b.id.clone(),
+        |b| b.updated_at.unwrap_or(0),
+        |l, r| {
+            if r.updated_at.unwrap_or(0) > l.updated_at.unwrap_or(0) {
+                r.clone()
+            } else {
+                l.clone()
+            }
+        },
+    );
+
+    let prompts: Vec<PromptSnippet> = merge_lww_vec(
+        local.prompts.clone(),
+        remote.prompts.clone(),
+        |p| p.id.clone(),
+        |p| p.updated_at.unwrap_or(0),
+        |l, r| {
+            if r.updated_at.unwrap_or(0) > l.updated_at.unwrap_or(0) {
+                r.clone()
+            } else {
+                l.clone()
+            }
+        },
+    );
+
     let merged = WorkspaceSnapshot {
         schema_version: Some(CURRENT_SCHEMA_VERSION),
         device_id: local.device_id.clone(),
@@ -235,6 +263,8 @@ pub fn merge_snapshots(
         notes,
         folders,
         rss_feeds,
+        bookmarks,
+        prompts,
         settings: local.settings.clone().or_else(|| remote.settings.clone()),
     };
 
