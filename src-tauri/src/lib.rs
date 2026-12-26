@@ -169,7 +169,8 @@ pub fn run() {
             commands::run_cli_skill_sync,
             commands::get_local_secrets,
             commands::set_local_secret,
-            commands::check_app_update
+            commands::check_app_update,
+            commands::send_native_notification
         ])
         .run(tauri::generate_context!());
 

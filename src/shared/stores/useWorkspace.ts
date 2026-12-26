@@ -12,6 +12,7 @@ import {
   DEFAULT_BOOKMARKS,
   DEFAULT_FOLDERS,
   DEFAULT_PROMPTS,
+  DEFAULT_REMINDER_SETTINGS,
   DEFAULT_RSS_FEEDS,
   DEFAULT_SETTINGS,
   DEFAULT_SYNC_SETTINGS,
@@ -96,6 +97,10 @@ export function useWorkspace() {
       ...DEFAULT_SYNC_SETTINGS,
       ...(workspace.settings?.sync ?? {}),
       conflictPolicy: "lww",
+    },
+    reminders: {
+      ...DEFAULT_REMINDER_SETTINGS,
+      ...(workspace.settings?.reminders ?? {}),
     },
   };
 

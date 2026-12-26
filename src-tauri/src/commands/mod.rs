@@ -10,6 +10,7 @@ use crate::infra::extensions::{
 use crate::infra::network::{
     check_github_latest_release, fetch_and_clip_webpage, fetch_rss_feed_xml, AppUpdateInfo,
 };
+use crate::infra::notify::send_os_notification;
 use crate::infra::secrets::{load_local_secrets, save_local_secret};
 use crate::infra::sync::{sync_with_folder, sync_with_webdav, SyncResult};
 use crate::state::AppState;
@@ -188,4 +189,9 @@ pub fn set_local_secret(
 #[tauri::command]
 pub async fn check_app_update() -> Result<AppUpdateInfo, AppError> {
     check_github_latest_release().await
+}
+
+#[tauri::command]
+pub fn send_native_notification(title: String, body: String) -> Result<(), AppError> {
+    send_os_notification(&title, &body)
 }

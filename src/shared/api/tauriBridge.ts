@@ -1169,6 +1169,45 @@ export async function runCliSkillSync(params: {
   }
 }
 
+export async function sendNativeNotification(
+  title: string,
+  body: string
+): Promise<boolean> {
+  if (isTauriRuntime()) {
+    try {
+      await invoke("send_native_notification", { title, body });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  if (typeof window !== "undefined" && "Notification" in window) {
+    try {
+      if (Notification.permission === "granted") {
+        new Notification(title, { body });
+        return true;
+      }
+    } catch {
+      // ignore sandbox/web notification restriction
+    }
+  }
+  return false;
+}
+
+export async function requestWebNotificationPermission(): Promise<
+  "granted" | "denied" | "default" | "unsupported"
+> {
+  if (isTauriRuntime()) return "granted";
+  if (typeof window === "undefined" || !("Notification" in window)) {
+    return "unsupported";
+  }
+  try {
+    return await Notification.requestPermission();
+  } catch {
+    return "default";
+  }
+}
+
 export function exportEventsToICS(snapshot: WorkspaceSnapshot): string {
   const lines = [
     "BEGIN:VCALENDAR",

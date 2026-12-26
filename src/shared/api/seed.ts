@@ -3,6 +3,7 @@ import {
   type BookmarkItem,
   type NoteFolder,
   type PromptSnippet,
+  type ReminderSettings,
   type RssFeed,
   type SyncSettings,
   type UserSettings,
@@ -320,6 +321,15 @@ export const DEFAULT_SYNC_SETTINGS: SyncSettings = {
   autoSyncMinutes: 5,
 };
 
+export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
+  enabled: true,
+  eventMinutesBefore: 10,
+  taskTimeReminders: true,
+  habitReminderTime: "21:00",
+  sound: true,
+  nativeNotification: true,
+};
+
 export const DEFAULT_SETTINGS: UserSettings = {
   theme: "dark",
   palette: "crimson",
@@ -339,6 +349,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
     caldavUrl: "",
   },
   sync: DEFAULT_SYNC_SETTINGS,
+  reminders: DEFAULT_REMINDER_SETTINGS,
 };
 
 export function createSeedWorkspace(deviceId = "dev-local"): WorkspaceSnapshot {

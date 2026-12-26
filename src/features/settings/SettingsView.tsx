@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Bell,
   Bot,
   Check,
   Cloud,
@@ -22,13 +23,16 @@ import {
   Terminal,
   Trash2,
   Upload,
+  Volume2,
 } from "lucide-react";
+import { DEFAULT_REMINDER_SETTINGS } from "@shared/api/seed";
 import {
   checkAppUpdate,
   getLocalSecrets,
   isTauriRuntime,
   listExtensionPlugins,
   probeMcpTools,
+  requestWebNotificationPermission,
   runCliSkillSync,
   runCloudSync,
   runFolderSync,
@@ -54,11 +58,12 @@ import { createId } from "@shared/utils/date";
 
 interface SettingsViewProps {
   store: WorkspaceStore;
+  onTriggerTestReminder?: () => void;
 }
 
-type SettingsTab = "appearance" | "ai_mcp" | "sync_data";
+type SettingsTab = "appearance" | "reminders" | "ai_mcp" | "sync_data";
 
-export function SettingsView({ store }: SettingsViewProps) {
+export function SettingsView({ store, onTriggerTestReminder }: SettingsViewProps) {
   const { settings, workspace, appInfo, locale, t } = store;
   const isZh = locale === "zh-CN";
   const [activeTab, setActiveTab] = useState<SettingsTab>("appearance");
@@ -771,9 +776,21 @@ export function SettingsView({ store }: SettingsViewProps) {
 
   const tabs: { id: SettingsTab; label: string; icon: typeof Palette }[] = [
     { id: "appearance", label: t("tabAppearance"), icon: Palette },
+    { id: "reminders", label: isZh ? "提醒" : "Reminders", icon: Bell },
     { id: "ai_mcp", label: t("tabAiMcp"), icon: Bot },
     { id: "sync_data", label: t("tabSyncData"), icon: FolderSync },
   ];
+
+  const remCfg = {
+    ...DEFAULT_REMINDER_SETTINGS,
+    ...(settings.reminders ?? {}),
+  };
+
+  const updateReminders = (patch: Partial<typeof remCfg>) => {
+    store.updateSettings({
+      reminders: { ...remCfg, ...patch },
+    });
+  };
 
   const aiPresets = [
     { name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat" },
@@ -1013,7 +1030,299 @@ export function SettingsView({ store }: SettingsViewProps) {
         </div>
       )}
 
-      {/* Tab 2: AI 与工具 */}
+      {/* Tab 2: 提醒与通知 */}
+      {activeTab === "reminders" && (
+        <div className="space-y-5">
+          <section className="as-card space-y-5 rounded-2xl p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Bell className="h-4 w-4" style={{ color: "var(--as-accent)" }} />
+                <div>
+                  <h3 className="text-sm font-semibold">
+                    {isZh ? "日程、任务与习惯提醒" : "Smart Reminders"}
+                  </h3>
+                  <p className="text-[11px]" style={{ color: "var(--as-ink-muted)" }}>
+                    {isZh
+                      ? "应用内提醒卡片与系统桌面通知双通道触达，安静但不漏事"
+                      : "Dual-channel in-app cards and native desktop notifications"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {onTriggerTestReminder && (
+                  <button
+                    type="button"
+                    data-testid="settings-test-reminder-btn"
+                    onClick={onTriggerTestReminder}
+                    className="as-btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium"
+                  >
+                    <Play className="h-3 w-3" />
+                    <span>{isZh ? "发送测试提醒" : "Send Test"}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-testid="settings-reminders-master-toggle"
+                  onClick={() => updateReminders({ enabled: !remCfg.enabled })}
+                  style={
+                    remCfg.enabled
+                      ? {
+                          backgroundColor: "var(--as-accent)",
+                          color: "var(--as-accent-fg)",
+                        }
+                      : {
+                          backgroundColor: "var(--as-surface-subtle)",
+                          color: "var(--as-ink-muted)",
+                        }
+                  }
+                  className="rounded-xl px-3.5 py-1.5 text-xs font-semibold transition"
+                >
+                  {remCfg.enabled
+                    ? isZh
+                      ? "已开启"
+                      : "Enabled"
+                    : isZh
+                      ? "已关闭"
+                      : "Paused"}
+                </button>
+              </div>
+            </div>
+
+            <div
+              className={`space-y-4 border-t pt-4 transition ${
+                remCfg.enabled ? "opacity-100" : "pointer-events-none opacity-45"
+              }`}
+              style={{ borderColor: "var(--as-hairline)" }}
+            >
+              {/* 默认日程提前量 */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-medium">
+                    {isZh ? "日程默认提前提醒" : "Default event alert"}
+                  </div>
+                  <div className="text-[11px]" style={{ color: "var(--as-ink-muted)" }}>
+                    {isZh
+                      ? "单个日程也可在新建或编辑时单独调整"
+                      : "Can also be customized per event"}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { v: 0, label: isZh ? "准时" : "At time" },
+                      { v: 5, label: isZh ? "提前 5 分" : "5m before" },
+                      { v: 10, label: isZh ? "提前 10 分" : "10m before" },
+                      { v: 30, label: isZh ? "提前 30 分" : "30m before" },
+                    ] as const
+                  ).map((opt) => {
+                    const active = remCfg.eventMinutesBefore === opt.v;
+                    return (
+                      <button
+                        key={opt.v}
+                        type="button"
+                        onClick={() =>
+                          updateReminders({ eventMinutesBefore: opt.v })
+                        }
+                        style={
+                          active
+                            ? {
+                                backgroundColor: "var(--as-accent-soft)",
+                                borderColor: "var(--as-accent-border)",
+                                color: "var(--as-accent)",
+                              }
+                            : {
+                                backgroundColor: "var(--as-surface-subtle)",
+                                borderColor: "transparent",
+                                color: "var(--as-ink-secondary)",
+                              }
+                        }
+                        className="rounded-full border px-3 py-1 text-xs font-medium transition"
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 排期任务到点提醒 */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-medium">
+                    {isZh ? "排期任务到点提醒" : "Scheduled task alerts"}
+                  </div>
+                  <div className="text-[11px]" style={{ color: "var(--as-ink-muted)" }}>
+                    {isZh
+                      ? "设置了开始时间的未完成待办到点温和提示"
+                      : "Alert when a scheduled task time arrives"}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateReminders({ taskTimeReminders: !remCfg.taskTimeReminders })
+                  }
+                  style={
+                    remCfg.taskTimeReminders
+                      ? {
+                          backgroundColor: "var(--as-accent-soft)",
+                          color: "var(--as-accent)",
+                        }
+                      : {
+                          backgroundColor: "var(--as-surface-subtle)",
+                          color: "var(--as-ink-muted)",
+                        }
+                  }
+                  className="rounded-xl px-3 py-1 text-xs font-semibold"
+                >
+                  {remCfg.taskTimeReminders ? "ON" : "OFF"}
+                </button>
+              </div>
+
+              {/* 习惯每日轻提醒 */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-medium">
+                    {isZh ? "习惯每日轻提醒" : "Daily habit nudge"}
+                  </div>
+                  <div className="text-[11px]" style={{ color: "var(--as-ink-muted)" }}>
+                    {isZh
+                      ? "当天已全部打卡时自动静音，不打扰"
+                      : "Stays silent if all habits are already checked in"}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {remCfg.habitReminderTime && (
+                    <input
+                      type="time"
+                      value={remCfg.habitReminderTime}
+                      onChange={(e) =>
+                        updateReminders({ habitReminderTime: e.target.value })
+                      }
+                      className="as-input tabular-nums rounded-xl px-2.5 py-1 text-xs"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateReminders({
+                        habitReminderTime: remCfg.habitReminderTime ? "" : "21:00",
+                      })
+                    }
+                    style={
+                      remCfg.habitReminderTime
+                        ? {
+                            backgroundColor: "var(--as-accent-soft)",
+                            color: "var(--as-accent)",
+                          }
+                        : {
+                            backgroundColor: "var(--as-surface-subtle)",
+                            color: "var(--as-ink-muted)",
+                          }
+                    }
+                    className="rounded-xl px-3 py-1 text-xs font-semibold"
+                  >
+                    {remCfg.habitReminderTime ? "ON" : "OFF"}
+                  </button>
+                </div>
+              </div>
+
+              {/* 声音 + 系统桌面通知 */}
+              <div
+                className="grid grid-cols-1 gap-3 border-t pt-4 sm:grid-cols-2"
+                style={{ borderColor: "var(--as-hairline)" }}
+              >
+                <div
+                  className="flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5"
+                  style={{ borderColor: "var(--as-hairline)" }}
+                >
+                  <div className="flex items-center gap-2 text-xs font-medium">
+                    <Volume2 className="h-3.5 w-3.5" style={{ color: "var(--as-accent)" }} />
+                    <span>{isZh ? "轻柔提示音" : "Gentle Chime"}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => updateReminders({ sound: !remCfg.sound })}
+                    style={
+                      remCfg.sound
+                        ? {
+                            backgroundColor: "var(--as-accent-soft)",
+                            color: "var(--as-accent)",
+                          }
+                        : {
+                            backgroundColor: "var(--as-surface-subtle)",
+                            color: "var(--as-ink-muted)",
+                          }
+                    }
+                    className="rounded-lg px-2.5 py-1 text-[11px] font-semibold"
+                  >
+                    {remCfg.sound ? "ON" : "OFF"}
+                  </button>
+                </div>
+
+                <div
+                  className="flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5"
+                  style={{ borderColor: "var(--as-hairline)" }}
+                >
+                  <div className="flex items-center gap-2 text-xs font-medium">
+                    <Bell className="h-3.5 w-3.5" style={{ color: "var(--as-accent)" }} />
+                    <span>{isZh ? "系统桌面通知" : "Native OS Notification"}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {!isTauriRuntime() &&
+                      typeof Notification !== "undefined" &&
+                      Notification.permission === "default" && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const perm = await requestWebNotificationPermission();
+                            flash(
+                              perm === "granted"
+                                ? isZh
+                                  ? "已授权浏览器系统通知"
+                                  : "Browser notifications granted"
+                                : isZh
+                                  ? "未授予浏览器通知权限"
+                                  : "Permission not granted"
+                            );
+                          }}
+                          className="as-btn-ghost rounded-lg px-2 py-1 text-[11px]"
+                        >
+                          {isZh ? "授权" : "Allow"}
+                        </button>
+                      )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateReminders({
+                          nativeNotification: !remCfg.nativeNotification,
+                        })
+                      }
+                      style={
+                        remCfg.nativeNotification
+                          ? {
+                              backgroundColor: "var(--as-accent-soft)",
+                              color: "var(--as-accent)",
+                            }
+                          : {
+                              backgroundColor: "var(--as-surface-subtle)",
+                              color: "var(--as-ink-muted)",
+                            }
+                      }
+                      className="rounded-lg px-2.5 py-1 text-[11px] font-semibold"
+                    >
+                      {remCfg.nativeNotification ? "ON" : "OFF"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Tab 3: AI 与工具 */}
       {activeTab === "ai_mcp" && (
         <div className="space-y-5">
           <section className="as-card rounded-2xl p-5">

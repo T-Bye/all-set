@@ -63,6 +63,8 @@ pub struct CalendarEvent {
     #[serde(default)]
     pub meeting_url: Option<String>,
     #[serde(default)]
+    pub reminder_minutes: Option<i32>,
+    #[serde(default)]
     pub linked_task_ids: Vec<String>,
     #[serde(default)]
     pub linked_note_ids: Vec<String>,

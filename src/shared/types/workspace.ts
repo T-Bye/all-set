@@ -85,6 +85,8 @@ export interface CalendarEvent extends SyncMeta {
   endTime: string;
   color: EventColor;
   meetingUrl?: string;
+  /** undefined = follow global default; -1 or null = off; >= 0 = minutes before start */
+  reminderMinutes?: number | null;
   linkedTaskIds: string[];
   linkedNoteIds: string[];
   external?: ExternalRef;
@@ -264,6 +266,20 @@ export interface SyncSettings {
   lastSyncedAt?: string;
 }
 
+export interface ReminderSettings {
+  enabled: boolean;
+  /** Default lead time in minutes before event start (0 | 5 | 10 | 30) */
+  eventMinutesBefore: number;
+  /** Remind incomplete tasks that have scheduledTime */
+  taskTimeReminders: boolean;
+  /** Daily gentle habit nudge time HH:MM (empty string disables) */
+  habitReminderTime: string;
+  /** Play soft synthesized chime */
+  sound: boolean;
+  /** Send OS / Web native notification */
+  nativeNotification: boolean;
+}
+
 export interface UserSettings {
   theme: "light" | "dark";
   palette?: ColorPalette;
@@ -277,6 +293,7 @@ export interface UserSettings {
     caldavUrl: string;
   };
   sync?: SyncSettings;
+  reminders?: ReminderSettings;
 }
 
 export interface WorkspaceSnapshot {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bell,
   CalendarDays,
   CalendarPlus,
   Check,
@@ -289,6 +290,7 @@ interface EventDraft {
   endTime: string;
   color: EventColor;
   meetingUrl: string;
+  reminderMinutes?: number | null;
   linkedTaskIds: string[];
   linkedNoteIds: string[];
 }
@@ -581,6 +583,7 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
       endTime: `${String(Math.min(s + 1, END_HOUR)).padStart(2, "0")}:00`,
       color: "indigo",
       meetingUrl: "",
+      reminderMinutes: undefined,
       linkedTaskIds: [],
       linkedNoteIds: [],
     });
@@ -597,6 +600,7 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
       endTime: ev.endTime,
       color: ev.color,
       meetingUrl: ev.meetingUrl ?? "",
+      reminderMinutes: ev.reminderMinutes,
       linkedTaskIds: [...ev.linkedTaskIds],
       linkedNoteIds: [...ev.linkedNoteIds],
     });
@@ -648,6 +652,7 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
       endTime: draft.endTime,
       color: draft.color,
       meetingUrl: draft.meetingUrl.trim() || undefined,
+      reminderMinutes: draft.reminderMinutes,
       linkedTaskIds: draft.linkedTaskIds,
       linkedNoteIds: draft.linkedNoteIds,
     };
@@ -1960,6 +1965,58 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
                         className="rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition hover:border-[var(--as-border-strong)]"
                       >
                         {formatDurationLabel(mins, isZh)}
+                      </button>
+                    );
+                  })}
+                </div>
+                {/* One-Click Reminder Lead-Time Capsules */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Bell
+                    className="mr-0.5 h-3.5 w-3.5"
+                    strokeWidth={1.7}
+                    style={{ color: "var(--as-ink-muted)" }}
+                  />
+                  {(
+                    [
+                      {
+                        val: undefined as number | null | undefined,
+                        label: isZh
+                          ? `默认(${store.settings.reminders?.eventMinutesBefore ?? 10}分)`
+                          : `Default (${store.settings.reminders?.eventMinutesBefore ?? 10}m)`,
+                      },
+                      { val: -1, label: isZh ? "不提醒" : "Off" },
+                      { val: 0, label: isZh ? "准时" : "At time" },
+                      { val: 5, label: isZh ? "5分" : "5m" },
+                      { val: 10, label: isZh ? "10分" : "10m" },
+                      { val: 30, label: isZh ? "30分" : "30m" },
+                    ] as const
+                  ).map((opt) => {
+                    const normalizedDraft =
+                      draft.reminderMinutes === null ? -1 : draft.reminderMinutes;
+                    const active = normalizedDraft === opt.val;
+                    return (
+                      <button
+                        key={String(opt.val)}
+                        type="button"
+                        onClick={() =>
+                          setDraft({ ...draft, reminderMinutes: opt.val })
+                        }
+                        style={
+                          active
+                            ? {
+                                backgroundColor: "var(--as-accent-soft)",
+                                borderColor: "var(--as-accent-border)",
+                                color: "var(--as-accent)",
+                              }
+                            : {
+                                backgroundColor: "var(--as-surface-subtle)",
+                                borderColor: "transparent",
+                                color: "var(--as-ink-secondary)",
+                              }
+                        }
+                        className="rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition hover:border-[var(--as-border-strong)]"
+                      >
+                        {opt.label}
                       </button>
                     );
                   })}

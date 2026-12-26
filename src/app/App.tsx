@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUpCircle, Moon, Plus, RotateCcw, Sparkles, Sun, X } from "lucide-react";
 import { Sidebar } from "@app/components/Sidebar";
+import { ReminderToastStack } from "@app/components/ReminderToastStack";
 import { TodayView } from "@features/today/TodayView";
 import { CalendarView } from "@features/calendar/CalendarView";
 import { TasksView } from "@features/tasks/TasksView";
@@ -12,6 +13,7 @@ import { QuickLauncher } from "@features/quick-launcher/QuickLauncher";
 import { AiDrawer } from "@features/ai-assistant/AiDrawer";
 import { SettingsView } from "@features/settings/SettingsView";
 import { useWorkspace } from "@shared/stores/useWorkspace";
+import { useReminders } from "@shared/reminders/useReminders";
 import {
   checkAppUpdate,
   getLocalSecrets,
@@ -37,6 +39,7 @@ const TAB_TITLE_KEYS: Record<NavTab, I18nKey> = {
 
 export default function App() {
   const store = useWorkspace();
+  const reminders = useReminders(store);
   const { t } = store;
   const [activeTab, setActiveTab] = useState<NavTab>("today");
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
@@ -290,10 +293,24 @@ export default function App() {
               <RssView store={store} onOpenNote={handleOpenNote} />
             )}
             {activeTab === "vault" && <VaultView store={store} />}
-            {activeTab === "settings" && <SettingsView store={store} />}
+            {activeTab === "settings" && (
+              <SettingsView
+                store={store}
+                onTriggerTestReminder={reminders.triggerTestReminder}
+              />
+            )}
           </div>
         </main>
       </div>
+
+      <ReminderToastStack
+        reminders={reminders.activeReminders}
+        locale={store.locale}
+        onDismiss={reminders.dismissReminder}
+        onSnooze={reminders.snoozeReminder}
+        onCompleteTask={(taskId) => store.updateTask(taskId, { completed: true })}
+        onNavigate={setActiveTab}
+      />
 
       <QuickLauncher
         open={launcherOpen}

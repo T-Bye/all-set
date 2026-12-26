@@ -1562,6 +1562,7 @@ pub fn parse_standard_skill_json(
                     .get("meetingUrl")
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string()),
+                reminder_minutes: None,
                 linked_task_ids: vec![],
                 linked_note_ids: vec![],
                 external: Some(ExternalRef {
