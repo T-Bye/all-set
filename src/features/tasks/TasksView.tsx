@@ -226,8 +226,8 @@ export function TasksView({ store, onOpenNote }: TasksViewProps) {
             return (
               <div
                 key={task.id}
-                style={{ borderColor: "var(--as-border)" }}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition hover:bg-[var(--as-surface-subtle)]/60"
+                style={{ borderColor: "var(--as-hairline)" }}
+                className="group flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition hover:bg-[var(--as-nav-hover-bg)]"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <button

@@ -12,7 +12,6 @@ import {
 import type { NavTab } from "@shared/types/workspace";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { I18nKey } from "@shared/i18n";
-import { getTodayISO } from "@shared/utils/date";
 
 interface SidebarProps {
   activeTab: NavTab;
@@ -23,14 +22,13 @@ interface SidebarProps {
   miniTrayOpen: boolean;
 }
 
-const NAV_ITEMS: { id: NavTab; labelKey: I18nKey; icon: typeof Sparkles }[] = [
+const PRIMARY_NAV: { id: NavTab; labelKey: I18nKey; icon: typeof Sparkles }[] = [
   { id: "today", labelKey: "navToday", icon: Sparkles },
   { id: "calendar", labelKey: "navCalendar", icon: CalendarDays },
   { id: "tasks", labelKey: "navTasks", icon: ListTodo },
   { id: "habits", labelKey: "navHabits", icon: Flame },
   { id: "notes", labelKey: "navNotes", icon: FileText },
   { id: "rss", labelKey: "navRss", icon: Rss },
-  { id: "settings", labelKey: "navSettings", icon: Settings },
 ];
 
 export function Sidebar({
@@ -42,37 +40,83 @@ export function Sidebar({
   miniTrayOpen,
 }: SidebarProps) {
   const { workspace, t } = store;
-  const today = getTodayISO();
-  const completedTasks = workspace.tasks.filter((item) => item.completed).length;
-  const completedHabits = workspace.habits.filter((h) =>
-    h.completedDates.includes(today)
-  ).length;
-  const taskRatio =
-    workspace.tasks.length > 0
-      ? Math.round((completedTasks / workspace.tasks.length) * 100)
-      : 0;
+  const openTasksCount = workspace.tasks.filter((item) => !item.completed).length;
+  const unreadRssCount = (workspace.rssFeeds ?? []).reduce(
+    (sum, f) => sum + f.items.filter((i) => !i.read).length,
+    0
+  );
+
+  const badgeFor = (id: NavTab): number | null => {
+    if (id === "tasks" && openTasksCount > 0) return openTasksCount;
+    if (id === "rss" && unreadRssCount > 0) return unreadRssCount;
+    return null;
+  };
+
+  const renderNavBtn = (
+    id: NavTab,
+    labelKey: I18nKey,
+    Icon: typeof Sparkles
+  ) => {
+    const active = activeTab === id;
+    const badge = badgeFor(id);
+    return (
+      <button
+        key={id}
+        type="button"
+        data-testid={`nav-${id}`}
+        onClick={() => onSelectTab(id)}
+        style={
+          active
+            ? {
+                backgroundColor: "var(--as-nav-active-bg)",
+                color: "var(--as-ink)",
+              }
+            : { color: "var(--as-ink-secondary)" }
+        }
+        className={`group flex w-full items-center justify-between gap-2 rounded-[10px] px-2.5 py-[7px] text-[13.5px] transition ${
+          active
+            ? "font-semibold"
+            : "font-medium hover:bg-[var(--as-nav-hover-bg)] hover:text-[var(--as-ink)]"
+        }`}
+      >
+        <span className="flex min-w-0 items-center gap-2.5">
+          <Icon
+            className="h-[16px] w-[16px] shrink-0 transition-colors"
+            strokeWidth={active ? 2 : 1.65}
+            style={{
+              color: active ? "var(--as-accent)" : "var(--as-ink-muted)",
+            }}
+          />
+          <span className="truncate">{t(labelKey)}</span>
+        </span>
+        {badge !== null && (
+          <span
+            className="tabular-nums text-[11px] font-medium"
+            style={{ color: "var(--as-ink-muted)" }}
+          >
+            {badge}
+          </span>
+        )}
+      </button>
+    );
+  };
 
   return (
-    <aside
-      className="flex w-56 shrink-0 flex-col border-r p-4"
-      style={{
-        backgroundColor: "var(--as-surface)",
-        borderColor: "var(--as-border)",
-      }}
-    >
-      {/* Clean Brand Header — zero badges or taglines */}
-      <div className="mb-6 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
+    <aside className="as-sidebar flex w-[212px] shrink-0 flex-col border-r px-3 py-3.5 select-none">
+      {/* Native macOS-inspired Brand + Quick Search */}
+      <div className="mb-4 flex items-center justify-between gap-2 px-1">
+        <div className="flex items-center gap-2">
           <div
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl shadow-xs"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px]"
             style={{
               background:
-                "linear-gradient(135deg, var(--as-accent) 0%, var(--as-accent-hover) 100%)",
+                "linear-gradient(145deg, var(--as-accent) 0%, var(--as-accent-hover) 100%)",
+              boxShadow: "0 1px 3px rgba(0, 0, 0, 0.14)",
             }}
           >
             <svg
               viewBox="0 0 24 24"
-              className="h-4.5 w-4.5"
+              className="h-3.5 w-3.5"
               style={{ color: "var(--as-accent-fg)" }}
               fill="none"
             >
@@ -83,24 +127,20 @@ export function Sidebar({
                 height="16"
                 rx="4"
                 stroke="currentColor"
-                strokeWidth="1.8"
-              />
-              <path
-                d="M7.5 3v3M16.5 3v3M4 9.5h16"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
+                strokeWidth="2"
               />
               <path
                 d="M8.5 14.5l2.2 2.2 4.8-4.8"
-                stroke="#f5c6a5"
-                strokeWidth="2"
+                stroke="currentColor"
+                strokeWidth="2.2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
             </svg>
           </div>
-          <h1 className="text-base font-bold tracking-tight">All Set</h1>
+          <h1 className="text-[14px] font-semibold tracking-[-0.02em]">
+            All Set
+          </h1>
         </div>
 
         <button
@@ -108,88 +148,26 @@ export function Sidebar({
           data-testid="sidebar-launcher-btn"
           onClick={onOpenLauncher}
           title={t("launcherTitle")}
-          className="as-btn-ghost flex items-center gap-1 rounded-lg px-2 py-1 text-xs"
+          className="as-icon-btn flex items-center gap-0.5 rounded-md px-1.5 py-1 text-[11px] font-medium"
         >
-          <Command className="h-3.5 w-3.5" />
+          <Command className="h-3 w-3" strokeWidth={1.75} />
           <span>K</span>
         </button>
       </div>
 
-      {/* Main Nav */}
-      <nav className="flex-1 space-y-1">
-        {NAV_ITEMS.map(({ id, labelKey, icon: Icon }) => {
-          const active = activeTab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              data-testid={`nav-${id}`}
-              onClick={() => onSelectTab(id)}
-              style={
-                active
-                  ? {
-                      backgroundColor: "var(--as-accent)",
-                      color: "var(--as-accent-fg)",
-                    }
-                  : { color: "var(--as-ink-secondary)" }
-              }
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition ${
-                active ? "shadow-xs" : "hover:bg-[var(--as-surface-subtle)]"
-              }`}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t(labelKey)}</span>
-            </button>
-          );
-        })}
+      {/* Primary Workspace Nav */}
+      <nav className="flex-1 space-y-0.5">
+        {PRIMARY_NAV.map(({ id, labelKey, icon }) =>
+          renderNavBtn(id, labelKey, icon)
+        )}
       </nav>
 
-      {/* Progress & Mini Tray */}
-      <div className="space-y-2.5">
-        <div
-          className="rounded-xl border p-3 text-xs"
-          style={{
-            backgroundColor: "var(--as-surface-subtle)",
-            borderColor: "var(--as-border)",
-            color: "var(--as-ink-secondary)",
-          }}
-        >
-          <div className="flex items-center justify-between">
-            <span className="font-semibold" style={{ color: "var(--as-ink)" }}>
-              {t("todayProgress")}
-            </span>
-            <span
-              className="tabular-nums font-semibold"
-              style={{ color: "var(--as-accent)" }}
-            >
-              {taskRatio}%
-            </span>
-          </div>
-          <div
-            className="mt-2 h-1.5 w-full overflow-hidden rounded-full"
-            style={{ backgroundColor: "var(--as-border)" }}
-          >
-            <div
-              className="h-full rounded-full transition-all duration-300"
-              style={{
-                width: `${taskRatio}%`,
-                backgroundColor: "var(--as-accent)",
-              }}
-            />
-          </div>
-          <div className="mt-2 flex items-center justify-between tabular-nums">
-            <span>{t("tasksDone")}</span>
-            <span className="font-semibold" style={{ color: "var(--as-ink)" }}>
-              {completedTasks} / {workspace.tasks.length}
-            </span>
-          </div>
-          <div className="mt-1 flex items-center justify-between tabular-nums">
-            <span>{t("habitsChecked")}</span>
-            <span className="font-semibold" style={{ color: "var(--as-warm)" }}>
-              {completedHabits} / {workspace.habits.length}
-            </span>
-          </div>
-        </div>
+      {/* Quiet Footer Utilities */}
+      <div
+        className="mt-3 space-y-0.5 border-t pt-3"
+        style={{ borderColor: "var(--as-hairline)" }}
+      >
+        {renderNavBtn("settings", "navSettings", Settings)}
 
         <button
           type="button"
@@ -199,17 +177,22 @@ export function Sidebar({
             miniTrayOpen
               ? {
                   backgroundColor: "var(--as-accent-soft)",
-                  borderColor: "var(--as-accent-border)",
                   color: "var(--as-accent)",
                 }
-              : undefined
+              : { color: "var(--as-ink-secondary)" }
           }
-          className={`flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition ${
-            miniTrayOpen ? "border" : "as-btn-ghost"
-          }`}
+          className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-[7px] text-[13px] font-medium transition hover:bg-[var(--as-nav-hover-bg)] hover:text-[var(--as-ink)]"
         >
-          <PanelBottomOpen className="h-3.5 w-3.5" />
-          <span>{miniTrayOpen ? t("closeMiniTray") : t("openMiniTray")}</span>
+          <PanelBottomOpen
+            className="h-[15px] w-[15px] shrink-0"
+            strokeWidth={1.65}
+            style={{
+              color: miniTrayOpen ? "var(--as-accent)" : "var(--as-ink-muted)",
+            }}
+          />
+          <span className="truncate">
+            {miniTrayOpen ? t("closeMiniTray") : t("openMiniTray")}
+          </span>
         </button>
       </div>
     </aside>

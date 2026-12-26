@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bot, Moon, Plus, Sun } from "lucide-react";
+import { Moon, Plus, Sparkles, Sun } from "lucide-react";
 import { Sidebar } from "@app/components/Sidebar";
 import { MiniTrayPanel } from "@app/components/MiniTrayPanel";
 import { TodayView } from "@features/today/TodayView";
@@ -89,37 +89,51 @@ export default function App() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Ultra-clean distraction-free header */}
+        {/* Feather-light floating top bar */}
         <header
-          className="flex shrink-0 items-center justify-between gap-4 border-b px-6 py-3"
+          className="flex h-[52px] shrink-0 items-center justify-between gap-4 border-b px-7"
           style={{
-            backgroundColor: "var(--as-surface)",
-            borderColor: "var(--as-border)",
+            backgroundColor:
+              "color-mix(in oklab, var(--as-bg) 86%, var(--as-surface))",
+            borderColor: "var(--as-hairline)",
           }}
         >
-          <h2 className="truncate text-base font-semibold">
+          <h2 className="truncate text-[14px] font-semibold tracking-[-0.015em]">
             {t(TAB_TITLE_KEYS[activeTab])}
           </h2>
 
           <div className="flex items-center gap-2">
-            <div className="hidden items-center gap-1.5 md:flex">
+            {/* Unified command-pill quick capture */}
+            <div
+              className="hidden h-8 items-center gap-1.5 rounded-full border px-3 transition focus-within:border-[var(--as-accent)] md:flex"
+              style={{
+                backgroundColor: "var(--as-surface)",
+                borderColor: "var(--as-hairline)",
+              }}
+            >
+              <Plus
+                className="h-3.5 w-3.5 shrink-0"
+                strokeWidth={1.8}
+                style={{ color: "var(--as-ink-muted)" }}
+              />
               <input
                 data-testid="header-quick-task-input"
                 value={quickTaskInput}
                 onChange={(e) => setQuickTaskInput(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleQuickAdd()}
                 placeholder={t("quickAddPlaceholder")}
-                className="as-input w-56 rounded-xl px-3 py-1.5 text-sm"
+                className="w-44 bg-transparent text-[12.5px] outline-none placeholder:text-[var(--as-ink-muted)]"
               />
-              <button
-                type="button"
-                data-testid="header-quick-task-btn"
-                onClick={handleQuickAdd}
-                className="as-btn-primary flex items-center gap-1 rounded-xl px-3 py-1.5 text-sm font-medium"
-              >
-                <Plus className="h-4 w-4" />
-                <span>{t("add")}</span>
-              </button>
+              {quickTaskInput.trim() && (
+                <button
+                  type="button"
+                  data-testid="header-quick-task-btn"
+                  onClick={handleQuickAdd}
+                  className="as-btn-primary rounded-full px-2 py-0.5 text-[11px] font-medium"
+                >
+                  {t("add")}
+                </button>
+              )}
             </div>
 
             <button
@@ -127,12 +141,12 @@ export default function App() {
               data-testid="header-theme-btn"
               onClick={toggleTheme}
               title={t("switchThemeTitle")}
-              className="as-btn-ghost rounded-xl p-2"
+              className="as-icon-btn flex h-8 w-8 items-center justify-center rounded-full"
             >
               {store.settings.theme === "dark" ? (
-                <Sun className="h-4 w-4" />
+                <Sun className="h-[15px] w-[15px]" strokeWidth={1.75} />
               ) : (
-                <Moon className="h-4 w-4" />
+                <Moon className="h-[15px] w-[15px]" strokeWidth={1.75} />
               )}
             </button>
 
@@ -141,19 +155,23 @@ export default function App() {
               data-testid="header-ai-btn"
               onClick={() => setAiOpen(true)}
               style={{
-                backgroundColor: "var(--as-warm-soft)",
-                borderColor: "var(--as-warm-border)",
-                color: "var(--as-warm)",
+                backgroundColor: "var(--as-surface)",
+                borderColor: "var(--as-hairline)",
+                color: "var(--as-ink)",
               }}
-              className="flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm font-medium transition hover:opacity-90"
+              className="flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium shadow-2xs transition hover:border-[var(--as-border-strong)] hover:bg-[var(--as-surface-subtle)]"
             >
-              <Bot className="h-4 w-4" />
+              <Sparkles
+                className="h-3.5 w-3.5"
+                strokeWidth={1.8}
+                style={{ color: "var(--as-accent)" }}
+              />
               <span>{t("aiAssistant")}</span>
             </button>
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-6">
+        <main className="flex-1 overflow-y-auto px-7 py-6">
           {activeTab === "today" && (
             <TodayView
               store={store}

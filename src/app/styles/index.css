@@ -9,65 +9,67 @@
    4. pioneer   (先锋)     — Swiss Klein Blue / Acid Lime × Industrial Signal
    ========================================================================== */
 
-/* 1. Default: Porcelain (暖瓷松石) */
+/* 1. Default: Porcelain (暖瓷松石 — Studio Paper) */
 :root,
 html[data-palette="porcelain"] {
   color-scheme: light;
-  --as-bg: #f6f4ef;
-  --as-surface: #fffefb;
-  --as-surface-subtle: #efece4;
-  --as-surface-hover: #eae6dc;
-  --as-border: #e5e0d5;
-  --as-border-strong: #d5cebf;
+  --as-bg: #f7f6f3;
+  --as-sidebar: #f2f1ed;
+  --as-surface: #ffffff;
+  --as-surface-subtle: #f3f2ee;
+  --as-surface-hover: #eceae4;
+  --as-border: #e9e7e0;
+  --as-border-strong: #d8d4ca;
 
-  --as-ink: #1c1b18;
-  --as-ink-secondary: #5c584f;
-  --as-ink-muted: #8c867a;
+  --as-ink: #171614;
+  --as-ink-secondary: #58554e;
+  --as-ink-muted: #8f8b82;
 
   --as-accent: #0f6e6e;
-  --as-accent-hover: #0b5757;
-  --as-accent-soft: #e3f2f1;
-  --as-accent-border: #b5dedb;
+  --as-accent-hover: #0b5959;
+  --as-accent-soft: #e7f4f3;
+  --as-accent-border: #bfe0dd;
   --as-accent-fg: #ffffff;
 
   --as-warm: #c85a32;
-  --as-warm-soft: #faeae3;
-  --as-warm-border: #f0c9b8;
+  --as-warm-soft: #fbede7;
+  --as-warm-border: #f0cab9;
 
   --as-sage: #2e7d5b;
-  --as-sage-soft: #e5f4ec;
+  --as-sage-soft: #e8f5ee;
   --as-ochre: #b57a1c;
-  --as-ochre-soft: #fbf2de;
+  --as-ochre-soft: #fbf4e3;
 }
 
 html.dark,
 html.dark[data-palette="porcelain"] {
   color-scheme: dark;
-  --as-bg: #101312;
-  --as-surface: #171b1a;
-  --as-surface-subtle: #1f2423;
-  --as-surface-hover: #262c2a;
-  --as-border: #272d2b;
-  --as-border-strong: #353d3a;
+  --as-bg: #111312;
+  --as-sidebar: #141716;
+  --as-surface: #181c1b;
+  --as-surface-subtle: #202524;
+  --as-surface-hover: #272d2b;
+  --as-border: #262c2a;
+  --as-border-strong: #353e3b;
 
-  --as-ink: #f2efe9;
-  --as-ink-secondary: #c2bfb5;
-  --as-ink-muted: #8a887f;
+  --as-ink: #f3f1ec;
+  --as-ink-secondary: #b9b6ad;
+  --as-ink-muted: #7f7d76;
 
   --as-accent: #2bb3a3;
   --as-accent-hover: #229c8e;
-  --as-accent-soft: rgba(43, 179, 163, 0.16);
-  --as-accent-border: rgba(43, 179, 163, 0.36);
+  --as-accent-soft: rgba(43, 179, 163, 0.15);
+  --as-accent-border: rgba(43, 179, 163, 0.34);
   --as-accent-fg: #091615;
 
   --as-warm: #e87a54;
-  --as-warm-soft: rgba(232, 122, 84, 0.16);
-  --as-warm-border: rgba(232, 122, 84, 0.34);
+  --as-warm-soft: rgba(232, 122, 84, 0.15);
+  --as-warm-border: rgba(232, 122, 84, 0.32);
 
   --as-sage: #4cc38a;
-  --as-sage-soft: rgba(76, 195, 138, 0.15);
+  --as-sage-soft: rgba(76, 195, 138, 0.14);
   --as-ochre: #e5a93c;
-  --as-ochre-soft: rgba(229, 169, 60, 0.15);
+  --as-ochre-soft: rgba(229, 169, 60, 0.14);
 }
 
 /* 2. Dopamine (多巴胺) */
@@ -542,13 +544,42 @@ html.dark[data-palette="rosepine"] {
   --as-ochre-soft: rgba(196, 167, 231, 0.16);
 }
 
+/* Derived native-craft optical tokens across all 9 palettes */
+:root {
+  --as-hairline: color-mix(in oklab, var(--as-border) 68%, transparent);
+  --as-sidebar-bg: var(--as-sidebar, color-mix(in oklab, var(--as-bg) 70%, var(--as-surface-subtle)));
+  --as-nav-active-bg: color-mix(in oklab, var(--as-ink) 7%, transparent);
+  --as-nav-hover-bg: color-mix(in oklab, var(--as-ink) 4%, transparent);
+  --as-shadow-card: 0 1px 1px rgba(16, 16, 14, 0.025), 0 6px 20px -10px rgba(16, 16, 14, 0.06);
+  --as-shadow-float: 0 16px 40px -12px rgba(16, 16, 14, 0.18), 0 0 0 1px var(--as-border);
+  --as-scrollbar-thumb: color-mix(in oklab, var(--as-ink-muted) 38%, transparent);
+}
+
+html.dark {
+  --as-hairline: color-mix(in oklab, var(--as-border) 78%, transparent);
+  --as-sidebar-bg: var(--as-sidebar, color-mix(in oklab, var(--as-bg) 60%, var(--as-surface)));
+  --as-nav-active-bg: color-mix(in oklab, var(--as-ink) 10%, transparent);
+  --as-nav-hover-bg: color-mix(in oklab, var(--as-ink) 5%, transparent);
+  --as-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 8px 24px -12px rgba(0, 0, 0, 0.45);
+  --as-shadow-float: 0 20px 48px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--as-border-strong);
+  --as-scrollbar-thumb: color-mix(in oklab, var(--as-ink-muted) 36%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--as-scrollbar-thumb) transparent;
+}
+
 body {
   margin: 0;
   background-color: var(--as-bg);
   color: var(--as-ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-    "Microsoft YaHei", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter",
+    "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 button,
@@ -567,21 +598,42 @@ option {
   font-variant-numeric: tabular-nums;
 }
 
-/* Unified surface & control primitives */
+/* Unified surface & native control primitives */
 .as-canvas {
   background-color: var(--as-bg);
   color: var(--as-ink);
 }
 
+.as-sidebar {
+  background-color: var(--as-sidebar-bg);
+  border-color: var(--as-hairline);
+}
+
 .as-card {
   background-color: var(--as-surface);
   color: var(--as-ink);
-  border: 1px solid var(--as-border);
-  box-shadow: 0 1px 2px rgba(28, 27, 24, 0.04);
+  border: 1px solid var(--as-hairline);
+  box-shadow: var(--as-shadow-card);
 }
 
-.dark .as-card {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+.as-sheet {
+  background-color: var(--as-surface);
+  color: var(--as-ink);
+  border: 1px solid var(--as-hairline);
+  box-shadow: var(--as-shadow-card);
+}
+
+.as-list-row {
+  border-bottom: 1px solid var(--as-hairline);
+  transition: background-color 140ms ease;
+}
+
+.as-list-row:last-child {
+  border-bottom: none;
+}
+
+.as-list-row:hover {
+  background-color: var(--as-nav-hover-bg);
 }
 
 .as-subtle {
@@ -591,29 +643,45 @@ option {
 .as-btn-primary {
   background-color: var(--as-accent);
   color: var(--as-accent-fg);
-  transition: background-color 150ms ease, transform 120ms ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition: background-color 150ms ease, transform 120ms ease, opacity 150ms ease;
 }
 
 .as-btn-primary:hover {
   background-color: var(--as-accent-hover);
 }
 
+.as-btn-primary:active {
+  transform: scale(0.98);
+}
+
 .as-btn-ghost {
   background-color: transparent;
   color: var(--as-ink-secondary);
-  border: 1px solid var(--as-border);
+  border: 1px solid var(--as-hairline);
   transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 
 .as-btn-ghost:hover {
-  background-color: var(--as-surface-subtle);
+  background-color: var(--as-nav-hover-bg);
   color: var(--as-ink);
   border-color: var(--as-border-strong);
 }
 
+.as-icon-btn {
+  background-color: transparent;
+  color: var(--as-ink-secondary);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.as-icon-btn:hover {
+  background-color: var(--as-nav-active-bg);
+  color: var(--as-ink);
+}
+
 .as-input {
-  background-color: var(--as-surface-subtle);
-  border: 1px solid var(--as-border);
+  background-color: color-mix(in oklab, var(--as-surface-subtle) 75%, transparent);
+  border: 1px solid var(--as-hairline);
   color: var(--as-ink);
   transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
@@ -629,17 +697,22 @@ option {
   box-shadow: 0 0 0 3px var(--as-accent-soft);
 }
 
-/* Custom subtle scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
+@supports not (scrollbar-color: auto) {
+  * {
+    scrollbar-width: auto;
+  }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
 
-::-webkit-scrollbar-thumb {
-  background-color: var(--as-border-strong);
-  border-radius: 9999px;
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--as-scrollbar-thumb);
+    border-radius: 9999px;
+  }
 }

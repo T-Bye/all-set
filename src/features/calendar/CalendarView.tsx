@@ -43,22 +43,22 @@ const COLOR_STYLES: Record<
   { bg: string; border: string; dot: string }
 > = {
   indigo: {
-    bg: "var(--as-accent-soft)",
+    bg: "color-mix(in oklab, var(--as-accent) 11%, var(--as-surface))",
     border: "var(--as-accent-border)",
     dot: "var(--as-accent)",
   },
   emerald: {
-    bg: "var(--as-sage-soft)",
-    border: "rgba(46, 125, 91, 0.35)",
+    bg: "color-mix(in oklab, var(--as-sage) 11%, var(--as-surface))",
+    border: "rgba(46, 125, 91, 0.28)",
     dot: "var(--as-sage)",
   },
   amber: {
-    bg: "var(--as-ochre-soft)",
-    border: "rgba(181, 122, 28, 0.35)",
+    bg: "color-mix(in oklab, var(--as-ochre) 12%, var(--as-surface))",
+    border: "rgba(181, 122, 28, 0.28)",
     dot: "var(--as-ochre)",
   },
   rose: {
-    bg: "var(--as-warm-soft)",
+    bg: "color-mix(in oklab, var(--as-warm) 11%, var(--as-surface))",
     border: "var(--as-warm-border)",
     dot: "var(--as-warm)",
   },
@@ -579,7 +579,7 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
                                 style={{
                                   top: `${idx * HOUR_HEIGHT}px`,
                                   height: `${HOUR_HEIGHT}px`,
-                                  borderColor: "var(--as-border)",
+                                  borderColor: "var(--as-hairline)",
                                   backgroundColor: isHover
                                     ? "var(--as-accent-soft)"
                                     : undefined,
@@ -624,9 +624,9 @@ export function CalendarView({ store, onOpenNote, onNavigate }: CalendarViewProp
                                   top: `${topPx + 2}px`,
                                   height: `${heightPx}px`,
                                   backgroundColor: st.bg,
-                                  borderColor: st.border,
+                                  borderLeft: `3px solid ${st.dot}`,
                                 }}
-                                className="group absolute right-1 left-1 z-10 flex cursor-grab flex-col justify-between overflow-hidden rounded-xl border px-2 py-1 text-[11px] shadow-xs transition hover:brightness-97 active:cursor-grabbing"
+                                className="group absolute right-1 left-1 z-10 flex cursor-grab flex-col justify-between overflow-hidden rounded-[9px] px-2 py-1 text-[11px] transition hover:brightness-97 active:cursor-grabbing"
                               >
                                 <div className="min-w-0">
                                   <div className="flex items-center justify-between gap-1">

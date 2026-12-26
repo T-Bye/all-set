@@ -1,16 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  ArrowRight,
-  CalendarClock,
+  ArrowUpRight,
+  CalendarPlus,
   Check,
-  CheckCircle2,
-  Circle,
   Clock,
   ExternalLink,
   FileText,
   Flame,
   Plus,
-  Sparkles,
 } from "lucide-react";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { EventColor, NavTab, Priority, TaskItem } from "@shared/types/workspace";
@@ -22,31 +19,50 @@ interface TodayViewProps {
   onOpenNote: (noteId: string) => void;
 }
 
-const EVENT_ACCENT: Record<EventColor, { bg: string; border: string; dot: string }> = {
+const START_HOUR = 8;
+const END_HOUR = 21;
+const HOUR_HEIGHT = 44;
+const HOURS = Array.from(
+  { length: END_HOUR - START_HOUR + 1 },
+  (_, i) => START_HOUR + i
+);
+
+function parseMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (Number.isFinite(h) ? h : 9) * 60 + (Number.isFinite(m) ? m : 0);
+}
+
+function stripInlineMarkdown(raw: string): string {
+  return raw
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/^#+\s*/, "")
+    .trim();
+}
+
+const EVENT_TONE: Record<EventColor, { bar: string; tint: string }> = {
   indigo: {
-    bg: "var(--as-accent-soft)",
-    border: "var(--as-accent-border)",
-    dot: "var(--as-accent)",
+    bar: "var(--as-accent)",
+    tint: "color-mix(in oklab, var(--as-accent) 10%, var(--as-surface))",
   },
   emerald: {
-    bg: "var(--as-sage-soft)",
-    border: "rgba(46, 125, 91, 0.3)",
-    dot: "var(--as-sage)",
+    bar: "var(--as-sage)",
+    tint: "color-mix(in oklab, var(--as-sage) 11%, var(--as-surface))",
   },
   amber: {
-    bg: "var(--as-ochre-soft)",
-    border: "rgba(181, 122, 28, 0.3)",
-    dot: "var(--as-ochre)",
+    bar: "var(--as-ochre)",
+    tint: "color-mix(in oklab, var(--as-ochre) 12%, var(--as-surface))",
   },
   rose: {
-    bg: "var(--as-warm-soft)",
-    border: "var(--as-warm-border)",
-    dot: "var(--as-warm)",
+    bar: "var(--as-warm)",
+    tint: "color-mix(in oklab, var(--as-warm) 11%, var(--as-surface))",
   },
 };
 
 export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
-  const { workspace, t } = store;
+  const { workspace, locale, t } = store;
+  const isZh = locale === "zh-CN";
   const today = getTodayISO();
 
   const [quickTitle, setQuickTitle] = useState("");
@@ -54,6 +70,18 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
   const [noteInput, setNoteInput] = useState("");
   const [noteBlockType, setNoteBlockType] = useState<"todo" | "paragraph">("todo");
   const [scheduledToastId, setScheduledToastId] = useState<string | null>(null);
+  const [nowMinutes, setNowMinutes] = useState(() => {
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  });
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const d = new Date();
+      setNowMinutes(d.getHours() * 60 + d.getMinutes());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const todayEvents = workspace.events
     .filter((ev) => ev.date === today)
@@ -67,13 +95,20 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
 
   const completedTasks = workspace.tasks.filter((item) => item.completed).length;
   const totalTasks = workspace.tasks.length;
-  const taskRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+  const taskRatio = totalTasks > 0 ? completedTasks / totalTasks : 0;
 
   const doneHabits = workspace.habits.filter((h) => h.completedDates.includes(today)).length;
   const totalHabits = workspace.habits.length;
-  const habitRate = totalHabits > 0 ? Math.round((doneHabits / totalHabits) * 100) : 0;
 
   const primaryNote = workspace.notes[0] ?? null;
+
+  const nowDate = new Date();
+  const dateHeading = isZh
+    ? `${nowDate.getMonth() + 1} 月 ${nowDate.getDate()} 日`
+    : nowDate.toLocaleDateString("en-US", { month: "long", day: "numeric" });
+  const weekdayLabel = isZh
+    ? ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][nowDate.getDay()]
+    : nowDate.toLocaleDateString("en-US", { weekday: "long" });
 
   const handleQuickAddTask = () => {
     if (!quickTitle.trim()) return;
@@ -109,221 +144,273 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
     setNoteInput("");
   };
 
-  const priorityBadge = (priority: Priority) => {
-    if (priority === "high") {
-      return {
-        label: t("priorityHigh"),
-        bg: "var(--as-warm-soft)",
-        color: "var(--as-warm)",
-      };
-    }
-    if (priority === "medium") {
-      return {
-        label: t("priorityMedium"),
-        bg: "var(--as-ochre-soft)",
-        color: "var(--as-ochre)",
-      };
-    }
-    return {
-      label: t("priorityLow"),
-      bg: "var(--as-surface-subtle)",
-      color: "var(--as-ink-muted)",
-    };
+  const priorityRingColor = (priority: Priority) => {
+    if (priority === "high") return "var(--as-warm)";
+    if (priority === "medium") return "var(--as-ochre)";
+    return "var(--as-border-strong)";
   };
 
+  const nowTopPx = ((nowMinutes - START_HOUR * 60) / 60) * HOUR_HEIGHT;
+  const showNowLine =
+    nowMinutes >= START_HOUR * 60 && nowMinutes <= (END_HOUR + 1) * 60;
+
+  const ringRadius = 7;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - taskRatio);
+
   return (
-    <div className="space-y-5">
-      {/* 顶部三指标统计条 */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="as-card rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs">
-            <span style={{ color: "var(--as-ink-muted)" }}>{t("todayStatTasks")}</span>
-            <span
-              className="tabular-nums font-semibold"
-              style={{ color: "var(--as-accent)" }}
-            >
-              {taskRate}%
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-2 tabular-nums">
-            <span className="text-2xl font-bold">{completedTasks}</span>
-            <span className="text-xs" style={{ color: "var(--as-ink-muted)" }}>
-              / {totalTasks}
-            </span>
-          </div>
-          <div
-            className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full"
-            style={{ backgroundColor: "var(--as-surface-subtle)" }}
+    <div className="mx-auto max-w-[1360px] space-y-6">
+      {/* Editorial Date Hero — replaces noisy KPI dashboard cards */}
+      <div className="flex flex-wrap items-end justify-between gap-4 px-0.5">
+        <div className="flex items-baseline gap-3">
+          <h1 className="text-[26px] font-semibold tracking-[-0.03em]">
+            {dateHeading}
+          </h1>
+          <span
+            className="text-[14px] font-medium"
+            style={{ color: "var(--as-ink-muted)" }}
           >
-            <div
-              className="h-full rounded-full transition-all duration-300"
-              style={{ width: `${taskRate}%`, backgroundColor: "var(--as-accent)" }}
-            />
-          </div>
+            {weekdayLabel}
+          </span>
         </div>
 
-        <div className="as-card rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs">
-            <span style={{ color: "var(--as-ink-muted)" }}>{t("todayStatEvents")}</span>
-            <CalendarClock className="h-4 w-4" style={{ color: "var(--as-accent)" }} />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2 tabular-nums">
-            <span className="text-2xl font-bold">{todayEvents.length}</span>
-            <span
-              className="truncate text-xs"
-              style={{ color: "var(--as-ink-muted)" }}
-            >
-              {todayEvents[0]
-                ? `${todayEvents[0].startTime} ${todayEvents[0].title}`
-                : t("goToCalendar")}
-            </span>
-          </div>
-        </div>
-
-        <div className="as-card rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs">
-            <span style={{ color: "var(--as-ink-muted)" }}>{t("todayStatHabits")}</span>
-            <span
-              className="tabular-nums font-semibold"
-              style={{ color: "var(--as-warm)" }}
-            >
-              {habitRate}%
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-2 tabular-nums">
-            <span className="text-2xl font-bold">{doneHabits}</span>
-            <span className="text-xs" style={{ color: "var(--as-ink-muted)" }}>
-              / {totalHabits}
-            </span>
-          </div>
-          <div
-            className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full"
-            style={{ backgroundColor: "var(--as-surface-subtle)" }}
+        {/* Minimal inline summary with circular progress ring */}
+        <div
+          className="flex items-center gap-4 rounded-full border px-3.5 py-1.5 text-[12px]"
+          style={{
+            backgroundColor: "var(--as-surface)",
+            borderColor: "var(--as-hairline)",
+            color: "var(--as-ink-secondary)",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => onNavigate("tasks")}
+            className="flex items-center gap-2 transition hover:text-[var(--as-ink)]"
           >
-            <div
-              className="h-full rounded-full transition-all duration-300"
-              style={{ width: `${habitRate}%`, backgroundColor: "var(--as-warm)" }}
-            />
-          </div>
+            <svg width="18" height="18" viewBox="0 0 18 18" className="-rotate-90">
+              <circle
+                cx="9"
+                cy="9"
+                r={ringRadius}
+                fill="none"
+                stroke="var(--as-border)"
+                strokeWidth="2"
+              />
+              <circle
+                cx="9"
+                cy="9"
+                r={ringRadius}
+                fill="none"
+                stroke="var(--as-accent)"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+                className="transition-all duration-300"
+              />
+            </svg>
+            <span className="tabular-nums font-medium">
+              {completedTasks}/{totalTasks} {t("navTasks")}
+            </span>
+          </button>
+
+          <span
+            className="h-3 w-px"
+            style={{ backgroundColor: "var(--as-hairline)" }}
+          />
+
+          <button
+            type="button"
+            onClick={() => onNavigate("calendar")}
+            className="tabular-nums transition hover:text-[var(--as-ink)]"
+          >
+            {todayEvents.length} {isZh ? "日程" : "Events"}
+          </button>
+
+          <span
+            className="h-3 w-px"
+            style={{ backgroundColor: "var(--as-hairline)" }}
+          />
+
+          <button
+            type="button"
+            onClick={() => onNavigate("habits")}
+            className="tabular-nums transition hover:text-[var(--as-ink)]"
+          >
+            {doneHabits}/{totalHabits} {t("navHabits")}
+          </button>
         </div>
       </div>
 
-      {/* 12 栅格三栏主工作台 */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* 左栏 5 格：今日优先任务 */}
-        <section className="as-card flex flex-col rounded-2xl p-5 lg:col-span-5">
-          <div className="mb-3.5 flex items-center justify-between">
-            <h3 className="text-sm font-semibold">{t("todayPriorityTasks")}</h3>
+      {/* 12-Col Calm Native Split Workspace */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
+        {/* Left (5 cols): Borderless Focus Task List */}
+        <section className="as-sheet flex flex-col rounded-2xl p-5 md:col-span-6 lg:col-span-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-[13.5px] font-semibold tracking-[-0.01em]">
+              {t("todayPriorityTasks")}
+            </h3>
             <button
               type="button"
               onClick={() => onNavigate("tasks")}
-              className="flex items-center gap-1 text-xs font-medium hover:underline"
-              style={{ color: "var(--as-accent)" }}
+              className="flex items-center gap-0.5 text-[12px] font-medium transition hover:opacity-80"
+              style={{ color: "var(--as-ink-muted)" }}
             >
               <span>{t("viewAll")}</span>
-              <ArrowRight className="h-3 w-3" />
+              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.7} />
             </button>
           </div>
 
-          <div className="mb-3.5 flex items-center gap-1.5">
+          {/* Frameless Inline Task Composer */}
+          <div
+            className="mb-2 flex items-center gap-2 border-b pb-2.5"
+            style={{ borderColor: "var(--as-hairline)" }}
+          >
+            <Plus
+              className="h-4 w-4 shrink-0"
+              strokeWidth={1.8}
+              style={{ color: "var(--as-ink-muted)" }}
+            />
             <input
               value={quickTitle}
               onChange={(e) => setQuickTitle(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleQuickAddTask()}
               placeholder={t("newTaskPlaceholder")}
-              className="as-input min-w-0 flex-1 rounded-xl px-3 py-1.5 text-xs"
+              className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--as-ink-muted)]"
             />
-            <select
-              value={quickPriority}
-              onChange={(e) => setQuickPriority(e.target.value as Priority)}
-              className="as-input rounded-xl px-2 py-1.5 text-xs"
-            >
-              <option value="high">{t("priorityHigh")}</option>
-              <option value="medium">{t("priorityMedium")}</option>
-              <option value="low">{t("priorityLow")}</option>
-            </select>
-            <button
-              type="button"
-              onClick={handleQuickAddTask}
-              className="as-btn-primary rounded-xl p-2"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
+            <div className="flex items-center gap-1" title={isZh ? "优先级" : "Priority"}>
+              {(
+                [
+                  { id: "high", color: "var(--as-warm)", label: t("priorityHigh") },
+                  { id: "medium", color: "var(--as-ochre)", label: t("priorityMedium") },
+                  { id: "low", color: "var(--as-ink-muted)", label: t("priorityLow") },
+                ] as { id: Priority; color: string; label: string }[]
+              ).map((dot) => {
+                const active = quickPriority === dot.id;
+                return (
+                  <button
+                    key={dot.id}
+                    type="button"
+                    onClick={() => setQuickPriority(dot.id)}
+                    title={dot.label}
+                    className="flex h-5 w-5 items-center justify-center rounded-full transition"
+                    style={{
+                      backgroundColor: active
+                        ? "var(--as-nav-active-bg)"
+                        : "transparent",
+                    }}
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{
+                        backgroundColor: dot.color,
+                        opacity: active ? 1 : 0.35,
+                      }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+            {quickTitle.trim() && (
+              <button
+                type="button"
+                onClick={handleQuickAddTask}
+                className="as-btn-primary rounded-lg px-2 py-0.5 text-[11px] font-medium"
+              >
+                {t("add")}
+              </button>
+            )}
           </div>
 
-          <div className="space-y-2">
-            {sortedTasks.slice(0, 7).map((task) => {
-              const p = priorityBadge(task.priority);
+          {/* Hairline-divided borderless task rows */}
+          <div className="flex-1 divide-y divide-[var(--as-hairline)]">
+            {sortedTasks.slice(0, 8).map((task) => {
               const subDone = task.subtasks.filter((s) => s.completed).length;
               const linkedNote = task.linkedNoteId
                 ? workspace.notes.find((n) => n.id === task.linkedNoteId)
                 : null;
+              const justScheduled = scheduledToastId === task.id;
+
               return (
                 <div
                   key={task.id}
-                  className="rounded-xl border p-3 transition hover:border-[var(--as-border-strong)]"
-                  style={{
-                    borderColor: "var(--as-border)",
-                    backgroundColor: task.completed
-                      ? "var(--as-surface-subtle)"
-                      : "var(--as-surface)",
-                  }}
+                  className="group -mx-2 flex items-start gap-3 rounded-xl px-2 py-2.5 transition hover:bg-[var(--as-nav-hover-bg)]"
                 >
-                  <div className="flex items-start gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        store.updateTask(task.id, { completed: !task.completed })
-                      }
-                      className="mt-0.5 shrink-0"
-                    >
-                      {task.completed ? (
-                        <CheckCircle2
-                          className="h-4 w-4"
-                          style={{ color: "var(--as-sage)" }}
-                        />
-                      ) : (
-                        <Circle
-                          className="h-4 w-4"
-                          style={{ color: "var(--as-ink-muted)" }}
-                        />
-                      )}
-                    </button>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <span
-                          className={`text-sm font-medium ${
-                            task.completed ? "line-through opacity-55" : ""
-                          }`}
-                        >
-                          {task.title}
-                        </span>
-                        <span
-                          className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium"
-                          style={{ backgroundColor: p.bg, color: p.color }}
-                        >
-                          {p.label}
-                        </span>
-                      </div>
+                  <button
+                    type="button"
+                    aria-label={task.title}
+                    onClick={() =>
+                      store.updateTask(task.id, { completed: !task.completed })
+                    }
+                    className="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-[1.75px] transition"
+                    style={
+                      task.completed
+                        ? {
+                            backgroundColor: "var(--as-sage)",
+                            borderColor: "var(--as-sage)",
+                            color: "#fff",
+                          }
+                        : {
+                            borderColor: priorityRingColor(task.priority),
+                            backgroundColor: "transparent",
+                          }
+                    }
+                  >
+                    {task.completed && <Check className="h-3 w-3" strokeWidth={2.6} />}
+                  </button>
 
-                      <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <span
+                        className={`text-[13.5px] leading-snug ${
+                          task.completed
+                            ? "line-through opacity-45"
+                            : "font-medium"
+                        }`}
+                      >
+                        {task.title}
+                      </span>
+
+                      {!task.completed && (
+                        <button
+                          type="button"
+                          onClick={() => handleScheduleTask(task)}
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition ${
+                            justScheduled
+                              ? "opacity-100"
+                              : "opacity-0 group-hover:opacity-100"
+                          }`}
+                          style={{
+                            backgroundColor: justScheduled
+                              ? "var(--as-sage-soft)"
+                              : "var(--as-nav-active-bg)",
+                            color: justScheduled
+                              ? "var(--as-sage)"
+                              : "var(--as-ink-secondary)",
+                          }}
+                        >
+                          <CalendarPlus className="h-3 w-3" strokeWidth={1.7} />
+                          <span>
+                            {justScheduled ? t("scheduledDone") : t("scheduleToToday")}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+
+                    {(task.scheduledTime || task.subtasks.length > 0 || linkedNote) && (
+                      <div
+                        className="mt-1 flex flex-wrap items-center gap-2.5 text-[11.5px]"
+                        style={{ color: "var(--as-ink-muted)" }}
+                      >
                         {task.scheduledTime && (
-                          <span
-                            className="tabular-nums inline-flex items-center gap-1"
-                            style={{ color: "var(--as-ink-muted)" }}
-                          >
-                            <Clock className="h-3 w-3" />
+                          <span className="tabular-nums inline-flex items-center gap-1">
+                            <Clock className="h-3 w-3" strokeWidth={1.6} />
                             {task.scheduledTime}
                           </span>
                         )}
                         {task.subtasks.length > 0 && (
-                          <span
-                            className="tabular-nums rounded px-1.5 py-0.5"
-                            style={{
-                              backgroundColor: "var(--as-surface-subtle)",
-                              color: "var(--as-ink-secondary)",
-                            }}
-                          >
+                          <span className="tabular-nums">
                             {subDone}/{task.subtasks.length}
                           </span>
                         )}
@@ -331,39 +418,14 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
                           <button
                             type="button"
                             onClick={() => onOpenNote(linkedNote.id)}
-                            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:underline"
-                            style={{
-                              backgroundColor: "var(--as-accent-soft)",
-                              color: "var(--as-accent)",
-                            }}
+                            className="inline-flex items-center gap-1 transition hover:text-[var(--as-accent)]"
                           >
-                            <FileText className="h-3 w-3" />
-                            <span className="max-w-28 truncate">{linkedNote.title}</span>
-                          </button>
-                        )}
-                        {!task.completed && (
-                          <button
-                            type="button"
-                            onClick={() => handleScheduleTask(task)}
-                            className="ml-auto rounded-md px-2 py-0.5 font-medium transition hover:opacity-85"
-                            style={{
-                              backgroundColor:
-                                scheduledToastId === task.id
-                                  ? "var(--as-sage-soft)"
-                                  : "var(--as-surface-subtle)",
-                              color:
-                                scheduledToastId === task.id
-                                  ? "var(--as-sage)"
-                                  : "var(--as-ink-secondary)",
-                            }}
-                          >
-                            {scheduledToastId === task.id
-                              ? t("scheduledDone")
-                              : t("scheduleToToday")}
+                            <FileText className="h-3 w-3" strokeWidth={1.6} />
+                            <span className="max-w-36 truncate">{linkedNote.title}</span>
                           </button>
                         )}
                       </div>
-                    </div>
+                    )}
                   </div>
                 </div>
               );
@@ -371,134 +433,159 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
           </div>
         </section>
 
-        {/* 中栏 4 格：今日时间轴 */}
-        <section className="as-card flex flex-col rounded-2xl p-5 lg:col-span-4">
-          <div className="mb-3.5 flex items-center justify-between">
-            <h3 className="text-sm font-semibold">{t("todayTimeline")}</h3>
+        {/* Center (4 cols): Proportional Visual Day Timeline */}
+        <section className="as-sheet flex flex-col rounded-2xl p-5 md:col-span-6 lg:col-span-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-[13.5px] font-semibold tracking-[-0.01em]">
+              {t("todayTimeline")}
+            </h3>
             <button
               type="button"
               onClick={() => onNavigate("calendar")}
-              className="flex items-center gap-1 text-xs font-medium hover:underline"
-              style={{ color: "var(--as-accent)" }}
+              className="flex items-center gap-0.5 text-[12px] font-medium transition hover:opacity-80"
+              style={{ color: "var(--as-ink-muted)" }}
             >
               <span>{t("goToCalendar")}</span>
-              <ArrowRight className="h-3 w-3" />
+              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.7} />
             </button>
           </div>
 
-          {todayEvents.length === 0 ? (
+          <div className="relative max-h-[540px] flex-1 overflow-y-auto pt-2.5 pr-1 pb-2">
             <div
-              className="as-subtle flex flex-1 flex-col items-center justify-center rounded-xl p-6 text-center text-xs"
-              style={{ color: "var(--as-ink-muted)" }}
+              className="relative"
+              style={{ height: `${HOURS.length * HOUR_HEIGHT}px` }}
             >
-              <p>{t("noEventsToday")}</p>
-              <button
-                type="button"
-                onClick={() => onNavigate("calendar")}
-                className="as-btn-primary mt-3 rounded-xl px-3.5 py-1.5 text-xs font-medium"
-              >
-                {t("goToCalendar")}
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-3">
+              {/* Subtle hourly hairlines */}
+              {HOURS.map((h, idx) => (
+                <div
+                  key={h}
+                  onClick={() => onNavigate("calendar")}
+                  className="absolute inset-x-0 flex cursor-pointer items-start"
+                  style={{ top: `${idx * HOUR_HEIGHT}px`, height: `${HOUR_HEIGHT}px` }}
+                >
+                  <span
+                    className="tabular-nums -mt-1.5 w-11 shrink-0 pr-2.5 text-right text-[10.5px] font-medium"
+                    style={{ color: "var(--as-ink-muted)" }}
+                  >
+                    {String(h).padStart(2, "0")}:00
+                  </span>
+                  <div
+                    className="h-full flex-1 border-t transition-colors hover:bg-[var(--as-nav-hover-bg)]"
+                    style={{ borderColor: "var(--as-hairline)" }}
+                  />
+                </div>
+              ))}
+
+              {/* Live current-time indicator (line sits behind event text, dot sits cleanly on the rail) */}
+              {showNowLine && (
+                <>
+                  <span
+                    className="pointer-events-none absolute left-9 z-20 h-2 w-2 -translate-x-1 -translate-y-1 rounded-full"
+                    style={{ top: `${nowTopPx}px`, backgroundColor: "var(--as-warm)" }}
+                  />
+                  <div
+                    className="pointer-events-none absolute right-0 left-10 z-[5] h-[1.5px] opacity-75"
+                    style={{ top: `${nowTopPx}px`, backgroundColor: "var(--as-warm)" }}
+                  />
+                </>
+              )}
+
+              {/* Woday-style translucent glass event blocks with 3px accent bar */}
               {todayEvents.map((ev) => {
-                const st = EVENT_ACCENT[ev.color] ?? EVENT_ACCENT.indigo;
-                const linkedNotes = ev.linkedNoteIds
+                const startMin = parseMinutes(ev.startTime);
+                const endMin = Math.max(startMin + 30, parseMinutes(ev.endTime));
+                const topPx = ((startMin - START_HOUR * 60) / 60) * HOUR_HEIGHT;
+                const heightPx = Math.max(
+                  42,
+                  ((endMin - startMin) / 60) * HOUR_HEIGHT - 3
+                );
+                if (topPx < -20 || topPx > HOURS.length * HOUR_HEIGHT) return null;
+                const tone = EVENT_TONE[ev.color] ?? EVENT_TONE.indigo;
+                const linkedNote = ev.linkedNoteIds
                   .map((nid) => workspace.notes.find((n) => n.id === nid))
-                  .filter(Boolean);
+                  .find(Boolean);
+
                 return (
                   <div
                     key={ev.id}
-                    className="rounded-xl border p-3.5"
-                    style={{ backgroundColor: st.bg, borderColor: st.border }}
+                    onClick={() => onNavigate("calendar")}
+                    style={{
+                      top: `${Math.max(0, topPx) + 1}px`,
+                      height: `${heightPx}px`,
+                      backgroundColor: tone.tint,
+                      borderLeft: `3px solid ${tone.bar}`,
+                    }}
+                    className="group absolute right-0.5 left-12 z-10 flex cursor-pointer flex-col justify-between overflow-hidden rounded-[9px] px-2.5 py-1.5 transition hover:brightness-[0.98]"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 text-xs font-medium">
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ backgroundColor: st.dot }}
-                        />
-                        <span className="tabular-nums">
-                          {ev.startTime} – {ev.endTime}
+                    <div className="min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-[12.5px] font-semibold leading-tight">
+                          {ev.title}
                         </span>
-                      </div>
-                      {ev.meetingUrl && (
-                        <a
-                          href={ev.meetingUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium"
-                          style={{
-                            backgroundColor: "var(--as-surface)",
-                            color: "var(--as-accent)",
-                          }}
-                        >
-                          <ExternalLink className="h-3 w-3" />
-                          <span>{t("joinMeeting")}</span>
-                        </a>
-                      )}
-                    </div>
-                    <div className="mt-1.5 text-sm font-semibold">{ev.title}</div>
-                    {(ev.linkedTaskIds.length > 0 || linkedNotes.length > 0) && (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {ev.linkedTaskIds.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => onNavigate("tasks")}
-                            className="rounded-md px-2 py-0.5 text-[11px] font-medium"
+                        {ev.meetingUrl && (
+                          <a
+                            href={ev.meetingUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[10.5px] font-medium transition hover:opacity-80"
                             style={{
                               backgroundColor: "var(--as-surface)",
-                              color: "var(--as-ink-secondary)",
+                              color: tone.bar,
                             }}
                           >
-                            {store.locale === "zh-CN"
-                              ? `${ev.linkedTaskIds.length} 项任务`
-                              : `${ev.linkedTaskIds.length} ${ev.linkedTaskIds.length === 1 ? "task" : "tasks"}`}
-                          </button>
-                        )}
-                        {linkedNotes.map(
-                          (note) =>
-                            note && (
-                              <button
-                                key={note.id}
-                                type="button"
-                                onClick={() => onOpenNote(note.id)}
-                                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium"
-                                style={{
-                                  backgroundColor: "var(--as-surface)",
-                                  color: "var(--as-accent)",
-                                }}
-                              >
-                                <FileText className="h-3 w-3" />
-                                <span className="max-w-28 truncate">{note.title}</span>
-                              </button>
-                            )
+                            <ExternalLink className="h-2.5 w-2.5" />
+                            <span>{t("joinMeeting")}</span>
+                          </a>
                         )}
                       </div>
+                      <div
+                        className="tabular-nums mt-0.5 text-[11px]"
+                        style={{ color: "var(--as-ink-secondary)" }}
+                      >
+                        {ev.startTime} – {ev.endTime}
+                      </div>
+                    </div>
+
+                    {heightPx >= 56 && linkedNote && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenNote(linkedNote.id);
+                        }}
+                        className="inline-flex w-fit items-center gap-1 text-[11px] transition hover:underline"
+                        style={{ color: "var(--as-ink-secondary)" }}
+                      >
+                        <FileText className="h-2.5 w-2.5" />
+                        <span className="max-w-36 truncate">{linkedNote.title}</span>
+                      </button>
                     )}
                   </div>
                 );
               })}
             </div>
-          )}
+          </div>
         </section>
 
-        {/* 右栏 3 格：习惯快捷打卡 + 今日速记 */}
-        <div className="flex flex-col gap-5 lg:col-span-3">
-          <section className="as-card rounded-2xl p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-semibold">{t("todayHabits")}</h3>
+        {/* Right (3 cols): Quiet Habits + Clean Scratchpad */}
+        <div className="grid grid-cols-1 gap-5 md:col-span-12 md:grid-cols-2 lg:col-span-3 lg:flex lg:flex-col">
+          {/* Habits */}
+          <section className="as-sheet rounded-2xl p-5">
+            <div className="mb-2.5 flex items-center justify-between">
+              <h3 className="text-[13.5px] font-semibold tracking-[-0.01em]">
+                {t("todayHabits")}
+              </h3>
               <button
                 type="button"
                 onClick={() => onNavigate("habits")}
-                className="text-xs font-medium hover:underline"
-                style={{ color: "var(--as-accent)" }}
+                className="text-[12px] font-medium transition hover:opacity-80"
+                style={{ color: "var(--as-ink-muted)" }}
               >
                 {t("viewAll")}
               </button>
             </div>
-            <div className="space-y-2">
+            <div className="divide-y divide-[var(--as-hairline)]">
               {workspace.habits.map((h) => {
                 const checked = h.completedDates.includes(today);
                 const { current } = computeStreak(h.completedDates, today);
@@ -507,40 +594,46 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
                     key={h.id}
                     type="button"
                     onClick={() => store.toggleHabitDate(h.id, today)}
-                    style={
-                      checked
-                        ? {
-                            backgroundColor: "var(--as-sage-soft)",
-                            borderColor: "rgba(46, 125, 91, 0.32)",
-                          }
-                        : { borderColor: "var(--as-border)" }
-                    }
-                    className="flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition hover:border-[var(--as-border-strong)]"
+                    className="-mx-2 flex w-[calc(100%+16px)] items-center justify-between gap-2 rounded-xl px-2 py-2.5 text-left transition hover:bg-[var(--as-nav-hover-bg)]"
                   >
                     <div className="min-w-0">
-                      <div className="truncate text-xs font-semibold">{h.name}</div>
+                      <div
+                        className={`truncate text-[13px] font-medium ${
+                          checked ? "opacity-55" : ""
+                        }`}
+                      >
+                        {h.name}
+                      </div>
                       <div
                         className="mt-0.5 flex items-center gap-1 text-[11px] tabular-nums"
-                        style={{ color: "var(--as-warm)" }}
+                        style={{ color: "var(--as-ink-muted)" }}
                       >
-                        <Flame className="h-3 w-3" />
+                        <Flame
+                          className="h-3 w-3"
+                          strokeWidth={1.7}
+                          style={{ color: current > 0 ? "var(--as-warm)" : undefined }}
+                        />
                         <span>
                           {current} {t("streakDays")}
                         </span>
                       </div>
                     </div>
                     <span
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition"
                       style={
                         checked
-                          ? { backgroundColor: "var(--as-sage)", color: "#fff" }
+                          ? {
+                              backgroundColor: "var(--as-sage)",
+                              borderColor: "var(--as-sage)",
+                              color: "#fff",
+                            }
                           : {
-                              backgroundColor: "var(--as-surface-subtle)",
-                              color: "var(--as-ink-muted)",
+                              borderColor: "var(--as-border-strong)",
+                              color: "transparent",
                             }
                       }
                     >
-                      <Check className="h-3.5 w-3.5" />
+                      <Check className="h-3 w-3" strokeWidth={2.5} />
                     </span>
                   </button>
                 );
@@ -548,76 +641,98 @@ export function TodayView({ store, onNavigate, onOpenNote }: TodayViewProps) {
             </div>
           </section>
 
-          <section className="as-card flex flex-1 flex-col rounded-2xl p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--as-accent)" }} />
-                <h3 className="text-sm font-semibold">{t("todayQuickNote")}</h3>
-              </div>
+          {/* Clean Scratchpad */}
+          <section className="as-sheet flex flex-1 flex-col rounded-2xl p-5">
+            <div className="mb-2.5 flex items-center justify-between">
+              <h3 className="text-[13.5px] font-semibold tracking-[-0.01em]">
+                {t("todayQuickNote")}
+              </h3>
               {primaryNote && (
                 <button
                   type="button"
                   onClick={() => onOpenNote(primaryNote.id)}
-                  className="text-xs font-medium hover:underline"
-                  style={{ color: "var(--as-accent)" }}
+                  className="flex items-center gap-0.5 text-[12px] font-medium transition hover:opacity-80"
+                  style={{ color: "var(--as-ink-muted)" }}
                 >
-                  {t("openNote")}
+                  <span>{t("openNote")}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.7} />
                 </button>
               )}
             </div>
 
             {primaryNote && (
               <>
-                <div className="mb-2 flex gap-1">
-                  {(["todo", "paragraph"] as const).map((bt) => (
-                    <button
-                      key={bt}
-                      type="button"
-                      onClick={() => setNoteBlockType(bt)}
-                      style={
-                        noteBlockType === bt
-                          ? {
-                              backgroundColor: "var(--as-accent-soft)",
-                              color: "var(--as-accent)",
-                            }
-                          : { color: "var(--as-ink-muted)" }
-                      }
-                      className="rounded-lg px-2 py-0.5 text-[11px] font-medium"
-                    >
-                      {bt === "todo" ? t("appendTodo") : t("appendPara")}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex gap-1.5">
+                <div
+                  className="mb-3 flex items-center gap-1.5 border-b pb-2"
+                  style={{ borderColor: "var(--as-hairline)" }}
+                >
                   <input
                     value={noteInput}
                     onChange={(e) => setNoteInput(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && handleAppendQuickNote()}
                     placeholder={t("quickNotePlaceholder")}
-                    className="as-input min-w-0 flex-1 rounded-xl px-2.5 py-1.5 text-xs"
+                    className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:text-[var(--as-ink-muted)]"
                   />
                   <button
                     type="button"
-                    onClick={handleAppendQuickNote}
-                    className="as-btn-primary rounded-xl p-1.5"
+                    onClick={() =>
+                      setNoteBlockType((prev) =>
+                        prev === "todo" ? "paragraph" : "todo"
+                      )
+                    }
+                    className="shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition"
+                    style={{
+                      backgroundColor: "var(--as-nav-active-bg)",
+                      color: "var(--as-ink-secondary)",
+                    }}
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    {noteBlockType === "todo" ? t("appendTodo") : t("appendPara")}
                   </button>
                 </div>
-                <div className="mt-3 space-y-1.5 text-xs">
-                  {primaryNote.blocks.slice(-4).map((b) => (
-                    <div
-                      key={b.id}
-                      className="truncate rounded-lg px-2 py-1"
-                      style={{
-                        backgroundColor: "var(--as-surface-subtle)",
-                        color: "var(--as-ink-secondary)",
-                      }}
-                    >
-                      {b.blockType === "todo" ? (b.checked ? "☑ " : "☐ ") : "• "}
-                      {b.content || "..."}
-                    </div>
-                  ))}
+
+                <div className="space-y-1.5 text-[12.5px] leading-relaxed">
+                  {primaryNote.blocks.slice(-5).map((b) => {
+                    const clean = stripInlineMarkdown(b.content || "");
+                    if (!clean) return null;
+                    return (
+                      <div
+                        key={b.id}
+                        className="flex items-start gap-2 py-0.5"
+                        style={{ color: "var(--as-ink-secondary)" }}
+                      >
+                        {b.blockType === "todo" ? (
+                          <span
+                            className="mt-1 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] border"
+                            style={
+                              b.checked
+                                ? {
+                                    backgroundColor: "var(--as-accent)",
+                                    borderColor: "var(--as-accent)",
+                                    color: "var(--as-accent-fg)",
+                                  }
+                                : { borderColor: "var(--as-border-strong)" }
+                            }
+                          >
+                            {b.checked && <Check className="h-2.5 w-2.5" strokeWidth={2.5} />}
+                          </span>
+                        ) : (
+                          <span
+                            className="mt-2 h-1 w-1 shrink-0 rounded-full"
+                            style={{ backgroundColor: "var(--as-ink-muted)" }}
+                          />
+                        )}
+                        <span
+                          className={`line-clamp-2 ${
+                            b.blockType === "todo" && b.checked
+                              ? "line-through opacity-50"
+                              : ""
+                          }`}
+                        >
+                          {clean}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </>
             )}
