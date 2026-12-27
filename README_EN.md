@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="https://raw.githubusercontent.com/T-Bye/all-set/main/public/app-icon.png" alt="All Set" width="88" height="88" />
+  <img src="https://t-bye.github.io/all-set/app-icon.png" alt="All Set" width="88" height="88" />
   <h1>All Set</h1>
   <p><strong>Every Day, Calmly All Set.</strong></p>
   <p>A calm, fast, free and open-source desktop workspace that brings <strong>Today, Calendar, Tasks, Habits, Notes, and Saved (Bookmarks, Prompts, MCP, Skills &amp; Feeds)</strong> together in one quiet window—offline-ready and completely yours.</p>
@@ -26,9 +26,9 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-light.png" />
-    <img src="https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-dark.png" alt="All Set — Today Overview" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://t-bye.github.io/all-set/screenshots/today-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="https://t-bye.github.io/all-set/screenshots/today-light.png" />
+    <img src="https://t-bye.github.io/all-set/screenshots/today-dark.png" alt="All Set — Today Overview" width="100%" />
   </picture>
 </p>
 
@@ -54,17 +54,17 @@ Your schedule lives in one app, tasks in another, notes in a third, and bookmark
 
 | Dark Mode (Default) | Light Mode |
 | :---: | :---: |
-| ![Dark Mode](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-dark.png) | ![Light Mode](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-light.png) |
+| ![Dark Mode](https://t-bye.github.io/all-set/screenshots/today-dark.png) | ![Light Mode](https://t-bye.github.io/all-set/screenshots/today-light.png) |
 
 ### Everyday Flow
 
 | Drag-and-Drop Calendar (Day / 3-Day / Week / Month) | Tasks & Focus (List & Board · Repeating Tasks & Focus Timer) |
 | :---: | :---: |
-| ![Calendar Week](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/calendar-week.png) | ![Tasks Kanban](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/tasks-kanban.png) |
+| ![Calendar Week](https://t-bye.github.io/all-set/screenshots/calendar-week.png) | ![Tasks Kanban](https://t-bye.github.io/all-set/screenshots/tasks-kanban.png) |
 
 | Connected Notes (Clean Writing · Web Clipper · Backlinks) | Personal Assistant (Meeting Prep · Jump Straight to Sources) |
 | :---: | :---: |
-| ![Notes Graph](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/notes-graph.png) | ![AI Briefing](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/ai-briefing.png) |
+| ![Notes Graph](https://t-bye.github.io/all-set/screenshots/notes-graph.png) | ![AI Briefing](https://t-bye.github.io/all-set/screenshots/ai-briefing.png) |
 
 ---
 

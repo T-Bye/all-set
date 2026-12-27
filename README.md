@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="https://raw.githubusercontent.com/T-Bye/all-set/main/public/app-icon.png" alt="All Set" width="88" height="88" />
+  <img src="https://t-bye.github.io/all-set/app-icon.png" alt="All Set" width="88" height="88" />
   <h1>All Set</h1>
   <p><strong>每一天，从容就绪。</strong></p>
   <p>一款安静、轻快、免费开源的一体化桌面空间——把<strong>今天、日历、任务、习惯、笔记与收藏（网站、提示语、MCP、Skill 与订阅）</strong>收进同一个窗口，打开即用，数据只留在你自己的电脑里。</p>
@@ -26,9 +26,9 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-light.png" />
-    <img src="https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-dark.png" alt="All Set — 今天总览" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://t-bye.github.io/all-set/screenshots/today-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="https://t-bye.github.io/all-set/screenshots/today-light.png" />
+    <img src="https://t-bye.github.io/all-set/screenshots/today-dark.png" alt="All Set — 今天总览" width="100%" />
   </picture>
 </p>
 
@@ -54,17 +54,17 @@
 
 | 玄墨深色（默认） | 暖宣浅色 |
 | :---: | :---: |
-| ![玄墨深色](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-dark.png) | ![暖宣浅色](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-light.png) |
+| ![玄墨深色](https://t-bye.github.io/all-set/screenshots/today-dark.png) | ![暖宣浅色](https://t-bye.github.io/all-set/screenshots/today-light.png) |
 
 ### 日常场景一览
 
 | 拖拽排期日历（日 / 3 日 / 周 / 月 · 拖入待办与拉动时长） | 待办与专注（清单 / 看板 · 重复任务 & 专注计时） |
 | :---: | :---: |
-| ![拖拽排期日历](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/calendar-week.png) | ![待办与专注](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/tasks-kanban.png) |
+| ![拖拽排期日历](https://t-bye.github.io/all-set/screenshots/calendar-week.png) | ![待办与专注](https://t-bye.github.io/all-set/screenshots/tasks-kanban.png) |
 
 | 笔记与双链（流畅写作 · 网页摘录 · 双向关联） | 个人小助手（会前速览 · 一键直达相关记录） |
 | :---: | :---: |
-| ![笔记与双链](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/notes-graph.png) | ![个人小助手](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/ai-briefing.png) |
+| ![笔记与双链](https://t-bye.github.io/all-set/screenshots/notes-graph.png) | ![个人小助手](https://t-bye.github.io/all-set/screenshots/ai-briefing.png) |
 
 ---
 
