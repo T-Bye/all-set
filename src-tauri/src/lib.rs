@@ -19,6 +19,8 @@ use tauri::{
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_log::{Target, TargetKind};
+use tauri_plugin_prevent_default::Flags as PreventDefaultFlags;
 use tauri_plugin_window_state::{AppHandleExt, StateFlags, WindowExt};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -160,6 +162,72 @@ fn is_dir_writable(dir: &std::path::Path) -> bool {
         }
         Err(_) => false,
     }
+}
+
+fn resolve_writable_log_dir() -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+
+    #[cfg(target_os = "windows")]
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+        if !local_app_data.trim().is_empty() {
+            candidates.push(
+                PathBuf::from(local_app_data)
+                    .join("com.allset.planner")
+                    .join("logs"),
+            );
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    if let Ok(home) = std::env::var("HOME") {
+        if !home.trim().is_empty() {
+            candidates.push(
+                PathBuf::from(home)
+                    .join("Library")
+                    .join("Logs")
+                    .join("com.allset.planner"),
+            );
+        }
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if let Ok(xdg_state) = std::env::var("XDG_STATE_HOME") {
+            if !xdg_state.trim().is_empty() {
+                candidates.push(
+                    PathBuf::from(xdg_state)
+                        .join("com.allset.planner")
+                        .join("logs"),
+                );
+            }
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            if !home.trim().is_empty() {
+                candidates.push(
+                    PathBuf::from(home)
+                        .join(".local")
+                        .join("share")
+                        .join("com.allset.planner")
+                        .join("logs"),
+                );
+            }
+        }
+    }
+
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("all-set-logs"));
+        }
+    }
+    candidates.push(std::env::temp_dir().join("all-set-logs"));
+
+    candidates.into_iter().find(|dir| {
+        if !is_dir_writable(dir) {
+            return false;
+        }
+        let log_file = dir.join("all-set.log");
+        !log_file.exists() || OpenOptions::new().append(true).open(&log_file).is_ok()
+    })
 }
 
 fn resolve_writable_app_data_dir(app: &tauri::App) -> PathBuf {
@@ -378,12 +446,27 @@ pub fn run() {
         show_windows_error_box("All Set 启动异常", &msg);
     }));
 
+    let mut log_builder = tauri_plugin_log::Builder::new()
+        .clear_targets()
+        .level(log::LevelFilter::Info)
+        .target(Target::new(TargetKind::Stdout));
+    if let Some(log_dir) = resolve_writable_log_dir() {
+        log_builder = log_builder.target(Target::new(TargetKind::Folder {
+            path: log_dir,
+            file_name: Some("all-set".into()),
+        }));
+    }
+
     let result = tauri::Builder::default()
-        .plugin(
-            tauri_plugin_log::Builder::new()
-                .level(log::LevelFilter::Info)
-                .build(),
-        )
+        .plugin(log_builder.build())
+        .plugin(tauri_plugin_prevent_default::with_flags(
+            PreventDefaultFlags::CONTEXT_MENU
+                | PreventDefaultFlags::PRINT
+                | PreventDefaultFlags::DOWNLOADS
+                | PreventDefaultFlags::FIND
+                | PreventDefaultFlags::RELOAD
+                | PreventDefaultFlags::SOURCE,
+        ))
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
