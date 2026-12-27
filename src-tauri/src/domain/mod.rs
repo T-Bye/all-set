@@ -218,6 +218,32 @@ pub struct PromptSnippet {
     pub device_id: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedToolItem {
+    pub id: String,
+    pub kind: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub command: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub pinned: Option<bool>,
+    #[serde(default)]
+    pub usage_count: Option<u32>,
+    #[serde(default)]
+    pub updated_at: Option<u64>,
+    #[serde(default)]
+    pub deleted_at: Option<u64>,
+    #[serde(default)]
+    pub device_id: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceSnapshot {
@@ -239,6 +265,8 @@ pub struct WorkspaceSnapshot {
     pub bookmarks: Vec<BookmarkItem>,
     #[serde(default)]
     pub prompts: Vec<PromptSnippet>,
+    #[serde(default)]
+    pub saved_tools: Vec<SavedToolItem>,
     #[serde(default)]
     pub settings: Option<serde_json::Value>,
 }

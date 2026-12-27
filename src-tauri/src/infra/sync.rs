@@ -150,12 +150,16 @@ pub fn merge_snapshots(local: &WorkspaceSnapshot, remote: &WorkspaceSnapshot, ke
         if lww_pick_right(l.updated_at.unwrap_or(0), (l.device_id.as_deref().unwrap_or(""), l.title.as_str(), l.content.as_str()),
                           r.updated_at.unwrap_or(0), (r.device_id.as_deref().unwrap_or(""), r.title.as_str(), r.content.as_str())) { r.clone() } else { l.clone() }
     });
+    let saved_tools = merge_lww_vec(&local.saved_tools, &remote.saved_tools, |s| &s.id, |l, r| {
+        if lww_pick_right(l.updated_at.unwrap_or(0), (l.device_id.as_deref().unwrap_or(""), l.kind.as_str(), l.name.as_str(), l.command.as_str()),
+                          r.updated_at.unwrap_or(0), (r.device_id.as_deref().unwrap_or(""), r.kind.as_str(), r.name.as_str(), r.command.as_str())) { r.clone() } else { l.clone() }
+    });
 
     let merged = WorkspaceSnapshot {
         schema_version: Some(CURRENT_SCHEMA_VERSION),
         device_id: local.device_id.clone(),
         last_modified_at: Some(local.last_modified_at.unwrap_or(0).max(remote.last_modified_at.unwrap_or(0))),
-        tasks, events, habits, notes, folders, rss_feeds, bookmarks, prompts,
+        tasks, events, habits, notes, folders, rss_feeds, bookmarks, prompts, saved_tools,
         settings: local.settings.clone().or_else(|| remote.settings.clone()),
     };
     (merged, conflicts)

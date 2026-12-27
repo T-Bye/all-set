@@ -1,6 +1,6 @@
 import {
   CURRENT_SCHEMA_VERSION, type BookmarkItem, type NoteFolder, type PromptSnippet,
-  type ReminderSettings, type RssFeed, type SyncSettings, type UserSettings, type WorkspaceSnapshot,
+  type ReminderSettings, type RssFeed, type SavedToolItem, type SyncSettings, type UserSettings, type WorkspaceSnapshot,
 } from "@shared/types/workspace";
 import { addDaysISO, getTodayISO } from "@shared/utils/date";
 
@@ -73,6 +73,74 @@ export const DEFAULT_PROMPTS: PromptSnippet[] = (
   ] as const
 ).map(([id, title, category, pinned, usageCount, content]) => ({ id, title, category, pinned, usageCount, content }));
 
+export const DEFAULT_SAVED_TOOLS: SavedToolItem[] = [
+  {
+    id: "st-allset-mcp",
+    kind: "mcp",
+    name: "All Set 本地大脑",
+    description: "内置标准 stdio MCP Server，让外部 AI 客户端安全检索你的 FTS5 笔记、日程与待办。",
+    command: "all-set --mcp",
+    url: "https://github.com/T-Bye/all-set",
+    category: "效率",
+    pinned: true,
+    usageCount: 3,
+  },
+  {
+    id: "st-fs-mcp",
+    kind: "mcp",
+    name: "Filesystem MCP",
+    description: "官方本地文件系统 MCP，免密钥即可安全读取指定目录文档与代码。",
+    command: "npx -y @modelcontextprotocol/server-filesystem .",
+    url: "https://github.com/modelcontextprotocol/servers",
+    category: "开发",
+    pinned: true,
+    usageCount: 2,
+  },
+  {
+    id: "st-github-mcp",
+    kind: "mcp",
+    name: "GitHub MCP",
+    description: "官方 GitHub MCP，拉取指派的 Issue、PR 评审与仓库代码检索。",
+    command: "npx -y @modelcontextprotocol/server-github",
+    url: "https://github.com/modelcontextprotocol/servers",
+    category: "开发",
+    pinned: true,
+    usageCount: 2,
+  },
+  {
+    id: "st-context7-mcp",
+    kind: "mcp",
+    name: "Context7 Docs MCP",
+    description: "实时拉取最新版开源库文档与 API 参考，避免 AI 生成过时写法。",
+    command: "npx -y @upstash/context7-mcp",
+    url: "https://github.com/upstash/context7",
+    category: "文档",
+    pinned: false,
+    usageCount: 1,
+  },
+  {
+    id: "st-playwright-mcp",
+    kind: "mcp",
+    name: "Playwright Browser MCP",
+    description: "微软官方浏览器自动化 MCP，支持页面操作、截图与端到端回归测试。",
+    command: "npx -y @playwright/mcp@latest",
+    url: "https://github.com/microsoft/playwright-mcp",
+    category: "测试",
+    pinned: false,
+    usageCount: 1,
+  },
+  {
+    id: "st-skill-rootcause",
+    kind: "skill",
+    name: "第一性原则排障 Skill",
+    description: "先用真实日志/调用链证伪根因，再最小闭环修复并补齐防回归测试。",
+    command: "---\nname: first-principles-debug\ndescription: 先证根因再修 Bug，禁止靠猜与表面补丁\n---\n1. 收集最小复现步骤与完整报错栈\n2. 拆解输入状态 → 控制流 → 运行时边界\n3. 在根因层做最小修复并补充回归测试",
+    category: "工程",
+    pinned: true,
+    usageCount: 4,
+  },
+];
+
 export const DEFAULT_SYNC_SETTINGS: SyncSettings = {
   channel: "local", endpoint: "", username: "", folderPath: "", conflictPolicy: "lww", autoSyncMinutes: 5,
 };
@@ -82,10 +150,9 @@ export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
 };
 
 export const DEFAULT_SETTINGS: UserSettings = {
-  theme: "dark", palette: "crimson", locale: "zh-CN", autoCheckUpdate: true,
+  theme: "dark", palette: "crimson", locale: "zh-CN", autoCheckUpdate: true, closeToTray: true,
   ai: { providerName: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat", apiKey: "" },
   mcpServers: [],
-  calendarSync: { appleConnected: false, googleConnected: false, caldavUrl: "" },
   sync: DEFAULT_SYNC_SETTINGS,
   reminders: DEFAULT_REMINDER_SETTINGS,
 };
@@ -167,6 +234,7 @@ export function createSeedWorkspace(deviceId = "dev-local"): WorkspaceSnapshot {
     rssFeeds: DEFAULT_RSS_FEEDS,
     bookmarks: DEFAULT_BOOKMARKS.map((b) => ({ ...b, ...meta })),
     prompts: DEFAULT_PROMPTS.map((p) => ({ ...p, ...meta })),
+    savedTools: DEFAULT_SAVED_TOOLS.map((s) => ({ ...s, ...meta })),
     settings: DEFAULT_SETTINGS,
   };
 }

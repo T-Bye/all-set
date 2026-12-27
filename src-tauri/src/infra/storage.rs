@@ -379,6 +379,7 @@ mod tests {
             rss_feeds: vec![],
             bookmarks: vec![],
             prompts: vec![],
+            saved_tools: vec![],
             settings: Some(serde_json::json!({ "theme": "dark" })),
         };
 

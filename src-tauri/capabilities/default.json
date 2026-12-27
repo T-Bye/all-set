@@ -11,6 +11,15 @@
     "core:window:allow-close",
     "core:window:allow-is-maximized",
     "updater:default",
-    "process:allow-restart"
+    "process:allow-restart",
+    "notification:default",
+    "autostart:default",
+    "opener:default",
+    "dialog:default",
+    "clipboard-manager:default",
+    "clipboard-manager:allow-write-text",
+    "deep-link:default",
+    "log:default",
+    "window-state:default"
   ]
 }

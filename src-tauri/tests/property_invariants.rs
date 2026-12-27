@@ -166,6 +166,7 @@ fn arb_snapshot() -> impl Strategy<Value = WorkspaceSnapshot> {
             rss_feeds,
             bookmarks: vec![],
             prompts: vec![],
+            saved_tools: vec![],
             settings: None,
         })
 }

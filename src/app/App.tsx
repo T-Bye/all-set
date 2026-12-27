@@ -7,23 +7,24 @@ import { FocusCompleteCard, FocusHeaderPill } from "@app/components/FocusControl
 import { TodayView } from "@features/today/TodayView";
 import { useWorkspace } from "@shared/stores/useWorkspace";
 import { useReminders } from "@shared/reminders/useReminders";
-import { useFocusTimer } from "@shared/focus/useFocusTimer";
+import { formatFocusClock, useFocusTimer } from "@shared/focus/useFocusTimer";
 import {
   checkAppUpdate, closeWindow, getLocalSecrets, isTauriRuntime, isWindowMaximized,
-  listenOpenUpdates, listenQuickCapture, minimizeWindow, runCloudSync,
-  runFolderSync, runWebdavSync, toggleMaximizeWindow, type AppUpdateInfo,
+  listenOpenUpdates, listenQuickCapture, listenTrayNavigate, listenTrayStartFocus,
+  minimizeWindow, runCloudSync, runFolderSync, runWebdavSync, setCloseToTray,
+  toggleMaximizeWindow, updateTrayStatus, type AppUpdateInfo,
 } from "@shared/api/tauriBridge";
 import type { I18nKey } from "@shared/i18n";
 import type { NavTab } from "@shared/types/workspace";
+import type { VaultTab } from "@features/vault/VaultView";
 import { getTodayISO } from "@shared/utils/date";
-import { selectTodayTasks } from "@shared/utils/recurrence";
+import { eventOccursOnDate, selectTodayTasks } from "@shared/utils/recurrence";
 
 // Code-split secondary views for faster initial startup & smaller main chunk
 const CalendarView = lazy(() => import("@features/calendar/CalendarView").then((m) => ({ default: m.CalendarView })));
 const TasksView = lazy(() => import("@features/tasks/TasksView").then((m) => ({ default: m.TasksView })));
 const HabitsView = lazy(() => import("@features/habits/HabitsView").then((m) => ({ default: m.HabitsView })));
 const NotesView = lazy(() => import("@features/notes/NotesView").then((m) => ({ default: m.NotesView })));
-const RssView = lazy(() => import("@features/rss/RssView").then((m) => ({ default: m.RssView })));
 const VaultView = lazy(() => import("@features/vault/VaultView").then((m) => ({ default: m.VaultView })));
 const SettingsView = lazy(() => import("@features/settings/SettingsView").then((m) => ({ default: m.SettingsView })));
 const QuickLauncher = lazy(() => import("@features/quick-launcher/QuickLauncher").then((m) => ({ default: m.QuickLauncher })));
@@ -40,6 +41,7 @@ export default function App() {
   const focus = useFocusTimer(store);
   const { t } = store;
   const [activeTab, setActiveTab] = useState<NavTab>("today");
+  const [vaultInitialTab, setVaultInitialTab] = useState<VaultTab>("bookmarks");
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [quickTaskInput, setQuickTaskInput] = useState("");
   const [launcherOpen, setLauncherOpen] = useState(false);
@@ -87,16 +89,49 @@ export default function App() {
   useEffect(() => {
     let cleanupQuick: (() => void) | undefined;
     let cleanupUpdate: (() => void) | undefined;
+    let cleanupNav: (() => void) | undefined;
+    let cleanupFocus: (() => void) | undefined;
     void listenQuickCapture(() => setLauncherOpen(true)).then((fn) => { cleanupQuick = fn; });
     void listenOpenUpdates(() => { setSettingsTab("about"); setActiveTab("settings"); }).then((fn) => { cleanupUpdate = fn; });
-    return () => { cleanupQuick?.(); cleanupUpdate?.(); };
-  }, []);
+    void listenTrayNavigate((tab) => {
+      if (tab === "rss") {
+        setVaultInitialTab("rss");
+        setActiveTab("vault");
+      } else {
+        if (tab === "vault") setVaultInitialTab("bookmarks");
+        setActiveTab(tab);
+      }
+    }).then((fn) => { cleanupNav = fn; });
+    void listenTrayStartFocus((mins) => {
+      focus.startFocus({ taskTitle: store.locale === "zh-CN" ? "深度专注" : "Deep Focus", mode: "countdown", minutes: mins });
+    }).then((fn) => { cleanupFocus = fn; });
+    return () => { cleanupQuick?.(); cleanupUpdate?.(); cleanupNav?.(); cleanupFocus?.(); };
+  }, [focus.startFocus, store.locale]);
 
   useEffect(() => {
-    const openCount = selectTodayTasks(store.workspace.tasks, getTodayISO()).filter((x) => !x.completed).length;
+    if (!store.ready) return;
+    void setCloseToTray(store.settings.closeToTray ?? true);
+  }, [store.ready, store.settings.closeToTray]);
+
+  useEffect(() => {
+    const today = getTodayISO();
+    const openCount = selectTodayTasks(store.workspace.tasks, today).filter((x) => !x.completed).length;
+    const todayEventCount = store.workspace.events.filter((ev) => eventOccursOnDate(ev, today)).length;
     const tabLabel = t(TAB_TITLE_KEYS[activeTab]);
     document.title = activeTab === "today" && openCount > 0 ? `${tabLabel} (${openCount}) · All Set` : `${tabLabel} · All Set`;
-  }, [activeTab, store.workspace.tasks, t]);
+
+    if (isDesktop) {
+      const isZh = store.locale === "zh-CN";
+      const trayTip = focus.session
+        ? isZh
+          ? `All Set · ${focus.session.mode === "break" ? "小憩" : "专注中"} ${formatFocusClock(focus.session.seconds)} — ${focus.session.taskTitle}`
+          : `All Set · ${focus.session.mode === "break" ? "Break" : "Focus"} ${formatFocusClock(focus.session.seconds)} — ${focus.session.taskTitle}`
+        : isZh
+          ? `All Set · 今日剩余 ${openCount} 项待办 · ${todayEventCount} 个日程`
+          : `All Set · ${openCount} tasks left · ${todayEventCount} events`;
+      void updateTrayStatus(trayTip);
+    }
+  }, [activeTab, store.workspace.tasks, store.workspace.events, store.locale, t, isDesktop, focus.session?.seconds, focus.session?.mode, focus.session?.taskTitle]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -113,6 +148,20 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const handleNavigate = (tab: NavTab) => {
+    if (tab === "rss") {
+      setVaultInitialTab("rss");
+      setActiveTab("vault");
+      return;
+    }
+    if (tab === "settings" && activeTab !== "settings") {
+      setSettingsTab("appearance");
+    }
+    if (tab === "vault" && activeTab !== "vault") {
+      setVaultInitialTab("bookmarks");
+    }
+    setActiveTab(tab);
+  };
   const handleOpenNote = (noteId: string) => { setActiveNoteId(noteId); setActiveTab("notes"); };
   const handleQuickAdd = () => {
     if (!quickTaskInput.trim()) return;
@@ -125,7 +174,7 @@ export default function App() {
     <div className="as-canvas flex h-screen w-screen overflow-hidden">
       <Sidebar
         activeTab={activeTab}
-        onSelectTab={(tab) => { if (tab === "settings" && activeTab !== "settings") setSettingsTab("appearance"); setActiveTab(tab); }}
+        onSelectTab={handleNavigate}
         store={store}
         onOpenLauncher={() => setLauncherOpen(true)}
         mobileOpen={mobileNavOpen}
@@ -248,14 +297,20 @@ export default function App() {
           <div className="mx-auto h-full w-full max-w-[1440px]">
             <Suspense fallback={null}>
               {activeTab === "today" && (
-                <TodayView store={store} onNavigate={setActiveTab} onOpenNote={handleOpenNote} onStartFocus={startTaskFocus} activeFocusTaskId={focus.session?.taskId} todayFocusMinutes={focus.todayFocusMinutes} />
+                <TodayView store={store} onNavigate={handleNavigate} onOpenNote={handleOpenNote} onStartFocus={startTaskFocus} activeFocusTaskId={focus.session?.taskId} todayFocusMinutes={focus.todayFocusMinutes} />
               )}
-              {activeTab === "calendar" && <CalendarView store={store} onOpenNote={handleOpenNote} onNavigate={setActiveTab} />}
+              {activeTab === "calendar" && <CalendarView store={store} onOpenNote={handleOpenNote} onNavigate={handleNavigate} />}
               {activeTab === "tasks" && <TasksView store={store} onOpenNote={handleOpenNote} onStartFocus={startTaskFocus} activeFocusTaskId={focus.session?.taskId} />}
               {activeTab === "habits" && <HabitsView store={store} />}
-              {activeTab === "notes" && <NotesView store={store} activeNoteId={activeNoteId} onSelectNote={setActiveNoteId} onNavigate={setActiveTab} />}
-              {activeTab === "rss" && <RssView store={store} onOpenNote={handleOpenNote} />}
-              {activeTab === "vault" && <VaultView store={store} />}
+              {activeTab === "notes" && <NotesView store={store} activeNoteId={activeNoteId} onSelectNote={setActiveNoteId} onNavigate={handleNavigate} />}
+              {activeTab === "vault" && (
+                <VaultView
+                  store={store}
+                  initialTab={vaultInitialTab}
+                  onTabChange={setVaultInitialTab}
+                  onOpenNote={handleOpenNote}
+                />
+              )}
               {activeTab === "settings" && (
                 <SettingsView
                   store={store}
@@ -274,18 +329,18 @@ export default function App() {
         reminders={reminders.activeReminders} locale={store.locale}
         onDismiss={reminders.dismissReminder} onSnooze={reminders.snoozeReminder}
         onCompleteTask={(taskId) => store.updateTask(taskId, { completed: true })}
-        onNavigate={setActiveTab}
+        onNavigate={handleNavigate}
       />
       <FocusCompleteCard focus={focus} locale={store.locale} onCompleteTask={(taskId) => store.updateTask(taskId, { completed: true })} />
 
       {launcherOpen && (
         <Suspense fallback={null}>
-          <QuickLauncher open={launcherOpen} onClose={() => setLauncherOpen(false)} store={store} onNavigate={setActiveTab} onOpenNote={handleOpenNote} onOpenAi={() => setAiOpen(true)} />
+          <QuickLauncher open={launcherOpen} onClose={() => setLauncherOpen(false)} store={store} onNavigate={handleNavigate} onOpenNote={handleOpenNote} onOpenAi={() => setAiOpen(true)} />
         </Suspense>
       )}
       {aiOpen && (
         <Suspense fallback={null}>
-          <AiDrawer open={aiOpen} onClose={() => setAiOpen(false)} store={store} onOpenSettings={() => { setAiOpen(false); setActiveTab("settings"); }} onNavigate={setActiveTab} onOpenNote={handleOpenNote} />
+          <AiDrawer open={aiOpen} onClose={() => setAiOpen(false)} store={store} onOpenSettings={() => { setAiOpen(false); handleNavigate("settings"); }} onNavigate={handleNavigate} onOpenNote={handleOpenNote} />
         </Suspense>
       )}
 

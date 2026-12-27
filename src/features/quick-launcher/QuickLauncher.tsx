@@ -1,7 +1,8 @@
 import { type ComponentType, useEffect, useMemo, useState } from "react";
-import { CalendarDots, CheckSquare, Copy, Fire, Globe, MagnifyingGlass, Moon, Notebook, Plus, Sun } from "@phosphor-icons/react";
+import { CalendarDots, CheckSquare, Copy, Fire, Globe, MagnifyingGlass, Moon, Notebook, PlugsConnected, Plus, Sun } from "@phosphor-icons/react";
 import { AiSpriteIcon } from "@shared/components/UiPrimitives";
-import { DEFAULT_BOOKMARKS, DEFAULT_PROMPTS } from "@shared/api/seed";
+import { DEFAULT_BOOKMARKS, DEFAULT_PROMPTS, DEFAULT_SAVED_TOOLS } from "@shared/api/seed";
+import { copyTextNative, openExternalUrl } from "@shared/api/tauriBridge";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { NavTab } from "@shared/types/workspace";
 import { searchMemoryGraph } from "@shared/utils/brain";
@@ -39,10 +40,13 @@ export function QuickLauncher({ open, onClose, store, onNavigate, onOpenNote, on
     const pinnedRows: LauncherRow[] = [
       ...(workspace.bookmarks ?? DEFAULT_BOOKMARKS)
         .filter((bm) => (!q ? Boolean(bm.pinned) : hit(bm.title, bm.url, bm.category)))
-        .map((bm) => ({ id: `r-bm-${bm.id}`, label: bm.title, sub: locale === "zh-CN" ? `打开网站 · ${bm.category}` : `Open · ${bm.category}`, icon: Globe, run: () => { window.open(bm.url, "_blank", "noopener,noreferrer"); onClose(); } })),
+        .map((bm) => ({ id: `r-bm-${bm.id}`, label: bm.title, sub: locale === "zh-CN" ? `打开网站 · ${bm.category}` : `Open · ${bm.category}`, icon: Globe, run: () => { void openExternalUrl(bm.url); onClose(); } })),
       ...(workspace.prompts ?? DEFAULT_PROMPTS)
         .filter((pr) => (!q ? Boolean(pr.pinned) : hit(pr.title, pr.content, pr.category)))
-        .map((pr) => ({ id: `r-pr-${pr.id}`, label: pr.title, sub: locale === "zh-CN" ? `回车复制 · ${pr.category}` : `Copy · ${pr.category}`, icon: Copy, run: () => { void navigator.clipboard?.writeText(pr.content).catch(() => {}); store.bumpPromptUsage(pr.id); onClose(); } })),
+        .map((pr) => ({ id: `r-pr-${pr.id}`, label: pr.title, sub: locale === "zh-CN" ? `回车复制 · ${pr.category}` : `Copy · ${pr.category}`, icon: Copy, run: () => { void copyTextNative(pr.content); store.bumpPromptUsage(pr.id); onClose(); } })),
+      ...(workspace.savedTools ?? DEFAULT_SAVED_TOOLS)
+        .filter((st) => (!q ? Boolean(st.pinned) : hit(st.name, st.description, st.command, st.category, st.kind)))
+        .map((st) => ({ id: `r-st-${st.id}`, label: st.name, sub: locale === "zh-CN" ? `回车复制 ${st.kind.toUpperCase()} · ${st.category}` : `Copy ${st.kind.toUpperCase()} · ${st.category}`, icon: PlugsConnected, run: () => { void copyTextNative(st.command); store.bumpSavedToolUsage(st.id); onClose(); } })),
     ];
 
     const entityRows: LauncherRow[] = q

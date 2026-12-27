@@ -159,6 +159,20 @@ export interface PromptSnippet extends SyncMeta {
   usageCount?: number;
 }
 
+export type SavedToolKind = "mcp" | "skill";
+
+export interface SavedToolItem extends SyncMeta {
+  id: string;
+  kind: SavedToolKind;
+  name: string;
+  description: string;
+  command: string;
+  url?: string;
+  category: string;
+  pinned?: boolean;
+  usageCount?: number;
+}
+
 export interface ClippedWebPage {
   url: string;
   title: string;
@@ -282,13 +296,9 @@ export interface UserSettings {
   palette?: ColorPalette;
   locale?: Locale;
   autoCheckUpdate?: boolean;
+  closeToTray?: boolean;
   ai: AiConfig;
   mcpServers: McpServerConfig[];
-  calendarSync: {
-    appleConnected: boolean;
-    googleConnected: boolean;
-    caldavUrl: string;
-  };
   sync?: SyncSettings;
   reminders?: ReminderSettings;
 }
@@ -305,6 +315,7 @@ export interface WorkspaceSnapshot {
   rssFeeds?: RssFeed[];
   bookmarks?: BookmarkItem[];
   prompts?: PromptSnippet[];
+  savedTools?: SavedToolItem[];
   settings?: UserSettings;
 }
 

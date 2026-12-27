@@ -6,7 +6,15 @@ import { pillStyle } from "@shared/components/UiPrimitives";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { RssArticle } from "@shared/types/workspace";
 
-export function RssView({ store, onOpenNote }: { store: WorkspaceStore; onOpenNote: (id: string) => void }) {
+export function RssView({
+  store,
+  onOpenNote,
+  embedded = false,
+}: {
+  store: WorkspaceStore;
+  onOpenNote: (id: string) => void;
+  embedded?: boolean;
+}) {
   const { workspace, locale } = store;
   const feeds = workspace.rssFeeds ?? DEFAULT_RSS_FEEDS;
   const isZh = locale === "zh-CN";
@@ -123,7 +131,7 @@ export function RssView({ store, onOpenNote }: { store: WorkspaceStore; onOpenNo
   };
 
   return (
-    <div className="flex h-full min-h-[620px] flex-col gap-5 lg:flex-row">
+    <div className={`flex h-full flex-col lg:flex-row ${embedded ? "min-h-[520px] gap-4" : "min-h-[620px] gap-5"}`}>
       <aside className="as-card flex w-full shrink-0 flex-col rounded-2xl p-4 lg:w-72">
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2"><Broadcast className="h-4 w-4" weight="duotone" style={{ color: "var(--as-warm)" }} /><h3 className="text-sm font-semibold">{isZh ? "订阅源" : "Subscriptions"}</h3></div>

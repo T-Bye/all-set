@@ -13,6 +13,7 @@ import {
   type FetchedRssResult,
   type McpCallResult,
   type McpProbeResult,
+  type NavTab,
   type NoteBlock,
   type NotePage,
   type RssArticle,
@@ -26,6 +27,7 @@ import {
   DEFAULT_FOLDERS,
   DEFAULT_PROMPTS,
   DEFAULT_RSS_FEEDS,
+  DEFAULT_SAVED_TOOLS,
   DEFAULT_SETTINGS,
   DEFAULT_SYNC_SETTINGS,
 } from "./seed";
@@ -103,7 +105,6 @@ export function migrateWorkspaceSnapshot(
     palette: safePalette,
     locale: raw.settings?.locale ?? DEFAULT_SETTINGS.locale,
     ai: { ...DEFAULT_SETTINGS.ai, ...(raw.settings?.ai ?? {}) },
-    calendarSync: { ...DEFAULT_SETTINGS.calendarSync, ...(raw.settings?.calendarSync ?? {}) },
     sync: { ...DEFAULT_SYNC_SETTINGS, ...(raw.settings?.sync ?? {}), conflictPolicy: "lww" as const },
   };
 
@@ -119,12 +120,13 @@ export function migrateWorkspaceSnapshot(
     : raw.rssFeeds;
   const bookmarks = raw.bookmarks?.length ? raw.bookmarks : DEFAULT_BOOKMARKS;
   const prompts = raw.prompts?.length ? raw.prompts : DEFAULT_PROMPTS;
+  const savedTools = raw.savedTools?.length ? raw.savedTools : DEFAULT_SAVED_TOOLS;
   const needsHydrate =
-    isLegacyFeeds || !raw.bookmarks || !raw.prompts || (rawPalette !== undefined && rawPalette !== safePalette);
+    isLegacyFeeds || !raw.bookmarks || !raw.prompts || !raw.savedTools || (rawPalette !== undefined && rawPalette !== safePalette);
 
   if (fromVersion >= CURRENT_SCHEMA_VERSION && raw.deviceId) {
     return {
-      snapshot: { ...raw, folders, rssFeeds, bookmarks, prompts, settings: mergedSettings },
+      snapshot: { ...raw, folders, rssFeeds, bookmarks, prompts, savedTools, settings: mergedSettings },
       migrated: needsHydrate,
       fromVersion,
     };
@@ -280,6 +282,53 @@ export async function listenOpenUpdates(cb: () => void): Promise<() => void> {
     return await listen("allset:open-updates", () => cb());
   } catch {
     return () => {};
+  }
+}
+
+export async function listenTrayNavigate(cb: (tab: NavTab) => void): Promise<() => void> {
+  if (!isTauriRuntime()) return () => {};
+  try {
+    return await listen<NavTab>("allset:navigate", (e) => {
+      if (e.payload) cb(e.payload);
+    });
+  } catch {
+    return () => {};
+  }
+}
+
+export async function listenTrayStartFocus(cb: (minutes: number) => void): Promise<() => void> {
+  if (!isTauriRuntime()) return () => {};
+  try {
+    return await listen<number>("allset:start-focus", (e) => {
+      cb(typeof e.payload === "number" && e.payload > 0 ? e.payload : 25);
+    });
+  } catch {
+    return () => {};
+  }
+}
+
+export async function updateTrayStatus(tooltip: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try { await invoke("update_tray_status", { tooltip }); } catch { /* ignore */ }
+}
+
+export async function setCloseToTray(enabled: boolean): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try { await invoke("set_close_to_tray", { enabled }); } catch { /* ignore */ }
+}
+
+export async function getAutostartEnabled(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  try { return await invoke<boolean>("get_autostart_enabled"); } catch { return false; }
+}
+
+export async function setAutostartEnabled(enabled: boolean): Promise<{ ok: boolean; enabled: boolean; error?: string }> {
+  if (!isTauriRuntime()) return { ok: false, enabled: false, error: "仅桌面端支持开机自启动" };
+  try {
+    const res = await invoke<boolean>("set_autostart_enabled", { enabled });
+    return { ok: true, enabled: res };
+  } catch (err) {
+    return { ok: false, enabled: !enabled, error: errMsg(err) };
   }
 }
 
@@ -441,6 +490,7 @@ export function mergeWorkspaceSnapshots(local: WorkspaceSnapshot, remote: Worksp
     folders: lww(local.folders ?? [], remote.folders ?? [], (x) => x.name),
     bookmarks: lww(local.bookmarks ?? [], remote.bookmarks ?? [], (x) => `${x.title}\0${x.url}`),
     prompts: lww(local.prompts ?? [], remote.prompts ?? [], (x) => `${x.title}\0${x.content}`),
+    savedTools: lww(local.savedTools ?? [], remote.savedTools ?? [], (x) => `${x.kind}\0${x.name}\0${x.command}`),
     rssFeeds: mergeRssFeeds(local.rssFeeds ?? [], remote.rssFeeds ?? []),
   };
 }
@@ -866,4 +916,81 @@ export async function getMeetingBriefingNative(query: string, todayIso: string):
   } catch {
     return null;
   }
+}
+
+export async function openExternalUrl(url: string): Promise<boolean> {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  const normalized = /^(https?:\/\/|mailto:)/i.test(trimmed) ? trimmed : ensureHttpsUrl(trimmed);
+  if (isTauriRuntime()) {
+    try {
+      await invoke("open_external_url", { url: normalized });
+      return true;
+    } catch {
+      /* fallback to browser window.open */
+    }
+  }
+  if (typeof window !== "undefined") {
+    try {
+      window.open(normalized, "_blank", "noopener,noreferrer");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export async function openLocalPath(
+  path: string
+): Promise<{ ok: boolean; path?: string; error?: string }> {
+  if (!isTauriRuntime()) {
+    return { ok: false, error: "仅桌面端支持打开本地目录" };
+  }
+  try {
+    const opened = await invoke<string>("open_local_path", { path });
+    return { ok: true, path: opened };
+  } catch (err) {
+    return { ok: false, error: errMsg(err) };
+  }
+}
+
+export async function pickFolderDialog(options?: {
+  title?: string;
+  defaultPath?: string;
+}): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    const picked = await invoke<string | null>("pick_folder_dialog", {
+      title: options?.title ?? null,
+      defaultPath: options?.defaultPath ?? null,
+    });
+    return picked && picked.trim() ? picked : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function pickSyncFolder(defaultPath?: string): Promise<string | null> {
+  return pickFolderDialog({ title: "选择同步文件夹", defaultPath });
+}
+
+export async function copyTextNative(text: string): Promise<boolean> {
+  if (isTauriRuntime()) {
+    try {
+      await invoke("write_clipboard_text", { text });
+      return true;
+    } catch {
+      /* fallback to navigator.clipboard */
+    }
+  }
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }

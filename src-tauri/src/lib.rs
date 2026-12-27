@@ -9,12 +9,98 @@ use state::AppState;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use tauri::{
-    menu::{Menu, MenuItem},
+    image::Image,
+    menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
+use tauri_plugin_autostart::MacosLauncher;
+use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_window_state::{AppHandleExt, StateFlags, WindowExt};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum DeepLinkAction {
+    Focus,
+    QuickCapture,
+    Navigate(&'static str),
+}
+
+fn normalize_nav_tab(raw: &str) -> Option<&'static str> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "today" => Some("today"),
+        "calendar" => Some("calendar"),
+        "tasks" => Some("tasks"),
+        "habits" => Some("habits"),
+        "notes" => Some("notes"),
+        "vault" => Some("vault"),
+        "rss" => Some("rss"),
+        "settings" => Some("settings"),
+        _ => None,
+    }
+}
+
+fn parse_deep_link_action(raw: &str) -> Option<DeepLinkAction> {
+    let trimmed = raw.trim();
+    let rest = trimmed
+        .strip_prefix("allset://")
+        .or_else(|| trimmed.strip_prefix("ALLSET://"))
+        .or_else(|| {
+            if trimmed.len() >= 9 && trimmed[..9].eq_ignore_ascii_case("allset://") {
+                Some(&trimmed[9..])
+            } else {
+                None
+            }
+        })?;
+
+    let (path_part, query_part) = match rest.split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (rest, None),
+    };
+    let head = path_part.trim_matches('/').split('/').next().unwrap_or("");
+    let head_lower = head.to_ascii_lowercase();
+
+    if head_lower == "quick" || head_lower == "quick-capture" {
+        return Some(DeepLinkAction::QuickCapture);
+    }
+
+    if let Some(query) = query_part {
+        for pair in query.split('&') {
+            if let Some((k, v)) = pair.split_once('=') {
+                if k.eq_ignore_ascii_case("tab") {
+                    if let Some(tab) = normalize_nav_tab(v) {
+                        return Some(DeepLinkAction::Navigate(tab));
+                    }
+                }
+            }
+        }
+    }
+
+    if let Some(tab) = normalize_nav_tab(&head_lower) {
+        return Some(DeepLinkAction::Navigate(tab));
+    }
+
+    Some(DeepLinkAction::Focus)
+}
+
+fn handle_deep_link_url(app: &tauri::AppHandle, raw: &str) {
+    let Some(action) = parse_deep_link_action(raw) else {
+        return;
+    };
+    log::info!("Handling deep link {raw} -> {action:?}");
+    show_and_focus_main(app);
+    match action {
+        DeepLinkAction::Focus => {}
+        DeepLinkAction::QuickCapture => {
+            let _ = app.emit("allset:quick-capture", ());
+        }
+        DeepLinkAction::Navigate(tab) => {
+            let _ = app.emit("allset:navigate", tab);
+        }
+    }
+}
 
 fn crash_log_paths() -> Vec<PathBuf> {
     let mut paths = Vec::new();
@@ -182,22 +268,80 @@ fn show_and_focus_main(app: &tauri::AppHandle) {
     }
 }
 
+fn toggle_main_window(app: &tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let visible = win.is_visible().unwrap_or(false);
+        let minimized = win.is_minimized().unwrap_or(false);
+        if visible && !minimized {
+            let _ = win.hide();
+        } else {
+            show_and_focus_main(app);
+        }
+    }
+}
+
 fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    let open_item = MenuItem::with_id(app, "open", "打开 All Set", true, None::<&str>)?;
+    let toggle_item = MenuItem::with_id(app, "toggle", "显示 / 隐藏 All Set", true, None::<&str>)?;
     let quick_item =
         MenuItem::with_id(app, "quick", "快速记录 (Alt+Space)", true, None::<&str>)?;
+    let sep1 = PredefinedMenuItem::separator(app)?;
+    let nav_today = MenuItem::with_id(app, "nav:today", "前往 · 今天", true, None::<&str>)?;
+    let nav_calendar = MenuItem::with_id(app, "nav:calendar", "前往 · 日历", true, None::<&str>)?;
+    let nav_tasks = MenuItem::with_id(app, "nav:tasks", "前往 · 任务", true, None::<&str>)?;
+    let nav_notes = MenuItem::with_id(app, "nav:notes", "前往 · 笔记", true, None::<&str>)?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
+    let focus_item = MenuItem::with_id(app, "focus:25", "开始 25 分钟专注", true, None::<&str>)?;
+    let sep3 = PredefinedMenuItem::separator(app)?;
     let update_item = MenuItem::with_id(app, "check_update", "检查更新", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open_item, &quick_item, &update_item, &quit_item])?;
+    let quit_item = MenuItem::with_id(app, "quit", "退出 All Set", true, None::<&str>)?;
+
+    let menu = Menu::with_items(
+        app,
+        &[
+            &toggle_item,
+            &quick_item,
+            &sep1,
+            &nav_today,
+            &nav_calendar,
+            &nav_tasks,
+            &nav_notes,
+            &sep2,
+            &focus_item,
+            &sep3,
+            &update_item,
+            &quit_item,
+        ],
+    )?;
 
     let mut tray_builder = TrayIconBuilder::with_id("allset-tray")
         .menu(&menu)
+        .show_menu_on_left_click(false)
         .tooltip("All Set")
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "open" => show_and_focus_main(app),
+            "toggle" => toggle_main_window(app),
             "quick" => {
                 show_and_focus_main(app);
                 let _ = app.emit("allset:quick-capture", ());
+            }
+            "nav:today" => {
+                show_and_focus_main(app);
+                let _ = app.emit("allset:navigate", "today");
+            }
+            "nav:calendar" => {
+                show_and_focus_main(app);
+                let _ = app.emit("allset:navigate", "calendar");
+            }
+            "nav:tasks" => {
+                show_and_focus_main(app);
+                let _ = app.emit("allset:navigate", "tasks");
+            }
+            "nav:notes" => {
+                show_and_focus_main(app);
+                let _ = app.emit("allset:navigate", "notes");
+            }
+            "focus:25" => {
+                show_and_focus_main(app);
+                let _ = app.emit("allset:start-focus", 25u32);
             }
             "check_update" => {
                 show_and_focus_main(app);
@@ -213,11 +357,13 @@ fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 ..
             } = event
             {
-                show_and_focus_main(tray.app_handle());
+                toggle_main_window(tray.app_handle());
             }
         });
 
-    if let Some(icon) = app.default_window_icon() {
+    if let Ok(icon) = Image::from_bytes(include_bytes!("../icons/32x32.png")) {
+        tray_builder = tray_builder.icon(icon);
+    } else if let Some(icon) = app.default_window_icon() {
         tray_builder = tray_builder.icon(icon.clone());
     }
     tray_builder.build(app)?;
@@ -233,11 +379,35 @@ pub fn run() {
     }));
 
     let result = tauri::Builder::default()
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(log::LevelFilter::Info)
+                .build(),
+        )
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show_and_focus_main(app);
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec![]),
+        ))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            let mut handled = false;
+            for arg in args {
+                if arg.len() >= 9 && arg[..9].eq_ignore_ascii_case("allset://") {
+                    handle_deep_link_url(app, &arg);
+                    handled = true;
+                }
+            }
+            if !handled {
+                show_and_focus_main(app);
+            }
         }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
@@ -250,7 +420,13 @@ pub fn run() {
         )
         .setup(|app| {
             let app_data_dir = resolve_writable_app_data_dir(app);
-            let repository = Box::new(SqliteWorkspaceRepository::new(app_data_dir));
+            log::info!(
+                "All Set v{} starting; data_dir={}",
+                env!("CARGO_PKG_VERSION"),
+                app_data_dir.display()
+            );
+            let _ = infra::notify::ensure_windows_toast_app_id(&app_data_dir);
+            let repository = Box::new(SqliteWorkspaceRepository::new(app_data_dir.clone()));
             app.manage(AppState::new(repository));
 
             if let Err(err) = create_main_window_resilient(app) {
@@ -269,6 +445,7 @@ pub fn run() {
                 } else {
                     format!("无法初始化桌面窗口：\n{err}")
                 };
+                log::error!("Fatal webview initialization error: {err}");
                 write_diagnostic_log(&format!("[All Set fatal webview error] {err}"));
                 show_windows_error_box("All Set 无法打开窗口", &user_msg);
                 app.handle().exit(1);
@@ -281,17 +458,48 @@ pub fn run() {
 
             // 系统托盘常驻菜单（非致命，失败时仅记日志不阻断主窗口启动）
             if let Err(err) = setup_tray(app) {
+                log::warn!("Tray setup warning: {err}");
                 write_diagnostic_log(&format!("[All Set tray warning] {err}"));
             }
 
+            // 监听 allset:// 深链接
+            let deep_link_handle = app.handle().clone();
+            app.deep_link().on_open_url(move |event| {
+                for url in event.urls() {
+                    handle_deep_link_url(&deep_link_handle, url.as_str());
+                }
+            });
+
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.restore_state(StateFlags::all());
+            }
             show_and_focus_main(app.handle());
+
+            if let Ok(Some(urls)) = app.deep_link().get_current() {
+                for url in urls {
+                    handle_deep_link_url(app.handle(), url.as_str());
+                }
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
-            // 关闭窗口时隐藏到系统托盘常驻，不中断后台
             if let WindowEvent::CloseRequested { api, .. } = event {
-                let _ = window.hide();
-                api.prevent_close();
+                let _ = window.app_handle().save_window_state(StateFlags::all());
+                let state = window.state::<AppState>();
+                if state.close_to_tray.load(Ordering::Relaxed) {
+                    let _ = window.hide();
+                    api.prevent_close();
+                    if !state.tray_hint_shown.swap(true, Ordering::Relaxed) {
+                        let icon_path = state.repository.data_dir().join("all-set-toast-icon.png");
+                        let icon_opt = icon_path.exists().then_some(icon_path);
+                        let _ = infra::notify::send_os_notification(
+                            window.app_handle(),
+                            icon_opt,
+                            "All Set 已最小化到右下角托盘",
+                            "点击托盘图标或按 Alt+Space 可随时唤起",
+                        );
+                    }
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -312,15 +520,69 @@ pub fn run() {
             commands::set_local_secret,
             commands::check_app_update,
             commands::send_native_notification,
+            commands::update_tray_status,
+            commands::set_close_to_tray,
+            commands::get_autostart_enabled,
+            commands::set_autostart_enabled,
             commands::search_brain,
             commands::get_meeting_briefing,
-            commands::get_mcp_server_config
+            commands::get_mcp_server_config,
+            commands::open_external_url,
+            commands::open_local_path,
+            commands::pick_folder_dialog,
+            commands::write_clipboard_text
         ])
         .run(tauri::generate_context!());
 
     if let Err(err) = result {
         let msg = format!("[All Set runtime error] {err}");
+        log::error!("{msg}");
         write_diagnostic_log(&msg);
         show_windows_error_box("All Set 启动失败", &msg);
+    }
+}
+
+#[cfg(test)]
+mod deep_link_tests {
+    use super::{parse_deep_link_action, DeepLinkAction};
+
+    #[test]
+    fn parses_quick_capture_and_tabs() {
+        assert_eq!(
+            parse_deep_link_action("allset://quick"),
+            Some(DeepLinkAction::QuickCapture)
+        );
+        assert_eq!(
+            parse_deep_link_action("ALLSET://quick/"),
+            Some(DeepLinkAction::QuickCapture)
+        );
+        assert_eq!(
+            parse_deep_link_action("allset://open?tab=vault"),
+            Some(DeepLinkAction::Navigate("vault"))
+        );
+        assert_eq!(
+            parse_deep_link_action("allset://open?foo=1&tab=rss"),
+            Some(DeepLinkAction::Navigate("rss"))
+        );
+        assert_eq!(
+            parse_deep_link_action("allset://tasks"),
+            Some(DeepLinkAction::Navigate("tasks"))
+        );
+        assert_eq!(
+            parse_deep_link_action("allset://notes/"),
+            Some(DeepLinkAction::Navigate("notes"))
+        );
+        assert_eq!(
+            parse_deep_link_action("allset://settings"),
+            Some(DeepLinkAction::Navigate("settings"))
+        );
+        assert_eq!(
+            parse_deep_link_action("allset://"),
+            Some(DeepLinkAction::Focus)
+        );
+        assert_eq!(
+            parse_deep_link_action("https://example.com"),
+            None
+        );
     }
 }

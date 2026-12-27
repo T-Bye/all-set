@@ -6,9 +6,9 @@ import {
 } from "@phosphor-icons/react";
 import { DEFAULT_REMINDER_SETTINGS } from "@shared/api/seed";
 import {
-  checkAppUpdate, downloadAndInstallUpdate, getLocalMcpServerConfig, getLocalSecrets, isTauriRuntime, listExtensionPlugins, parseEnvMap,
-  probeMcpTools, requestWebNotificationPermission, runCliSkillSync, runCloudSync,
-  runFolderSync, runWebdavSync, scaffoldExtensionPlugin, setLocalSecret,
+  checkAppUpdate, copyTextNative, downloadAndInstallUpdate, getAutostartEnabled, getLocalMcpServerConfig, getLocalSecrets, isTauriRuntime, listExtensionPlugins, openExternalUrl, openLocalPath, parseEnvMap,
+  pickSyncFolder, probeMcpTools, requestWebNotificationPermission, runCliSkillSync, runCloudSync,
+  runFolderSync, runWebdavSync, scaffoldExtensionPlugin, setAutostartEnabled, setCloseToTray, setLocalSecret,
   type AppUpdateInfo, type ExtensionTemplateId, type LocalMcpServerInfo, type UpdateDownloadProgress,
 } from "@shared/api/tauriBridge";
 import { MoreMenu } from "@shared/components/MoreMenu";
@@ -108,11 +108,16 @@ export function SettingsView({
   const [syncing, setSyncing] = useState(false);
   const [localMcpInfo, setLocalMcpInfo] = useState<LocalMcpServerInfo | null>(null);
   const [copiedMcpCfg, setCopiedMcpCfg] = useState(false);
+  const [autostartOn, setAutostartOn] = useState(false);
+  const [autostartBusy, setAutostartBusy] = useState(false);
   const jsonFileRef = useRef<HTMLInputElement | null>(null);
   const skillImportRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     void getLocalSecrets().then((s) => { setLocalSecrets(s); if (s.webdav_password) setWebdavPassword(s.webdav_password); if (s.cloud_token) setCloudToken(s.cloud_token); });
+    if (isTauriRuntime()) {
+      void getAutostartEnabled().then(setAutostartOn);
+    }
   }, []);
 
   const refreshDiskPlugins = async () => {
@@ -375,6 +380,64 @@ export function SettingsView({
               ))}
             </div>
           </section>
+
+          <section data-testid="settings-desktop-section" className="as-card space-y-4 rounded-2xl p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-sm font-semibold">{isZh ? "桌面端体验" : "Desktop Behavior"}</h3>
+              <span className="text-[11px]" style={{ color: "var(--as-ink-muted)" }}>{isZh ? "右下角托盘常驻 · 窗口尺寸自动记忆 · Alt+Space 全局速记" : "System tray · Window state persistence · Alt+Space quick capture"}</span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3.5" style={{ borderColor: "var(--as-hairline)" }}>
+              <div>
+                <div className="text-xs font-medium">{isZh ? "开机自动启动" : "Launch at login"}</div>
+                <div className="text-[11px]" style={{ color: "var(--as-ink-muted)" }}>{isZh ? "登录系统后自动启动 All Set，后台托盘随时响应提醒与 Alt+Space" : "Start All Set automatically when you sign in"}</div>
+              </div>
+              <button
+                type="button"
+                data-testid="settings-autostart-toggle"
+                disabled={autostartBusy || !isTauriRuntime()}
+                onClick={async () => {
+                  setAutostartBusy(true);
+                  try {
+                    const res = await setAutostartEnabled(!autostartOn);
+                    if (res.ok) {
+                      setAutostartOn(res.enabled);
+                      flash(res.enabled ? (isZh ? "已开启开机自启动" : "Autostart enabled") : (isZh ? "已关闭开机自启动" : "Autostart disabled"));
+                    } else if (res.error) {
+                      flash(res.error);
+                    }
+                  } finally {
+                    setAutostartBusy(false);
+                  }
+                }}
+                style={onOffStyle(autostartOn)}
+                className="rounded-xl px-3 py-1 text-xs font-semibold disabled:opacity-45"
+              >
+                {autostartOn ? "ON" : "OFF"}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3.5" style={{ borderColor: "var(--as-hairline)" }}>
+              <div>
+                <div className="text-xs font-medium">{isZh ? "关闭窗口时最小化到右下角托盘" : "Minimize to system tray on close"}</div>
+                <div className="text-[11px]" style={{ color: "var(--as-ink-muted)" }}>{isZh ? "开启后点击右上角 × 会驻留系统托盘不中断提醒与专注；关闭则直接退出应用" : "Keep reminders and focus running in the tray when closing the window"}</div>
+              </div>
+              <button
+                type="button"
+                data-testid="settings-close-to-tray-toggle"
+                onClick={() => {
+                  const next = !(settings.closeToTray ?? true);
+                  store.updateSettings({ closeToTray: next });
+                  void setCloseToTray(next);
+                  flash(next ? (isZh ? "关闭窗口将最小化到托盘" : "Minimize to tray enabled") : (isZh ? "关闭窗口将直接退出应用" : "Close button will quit app"));
+                }}
+                style={onOffStyle(settings.closeToTray ?? true)}
+                className="rounded-xl px-3 py-1 text-xs font-semibold"
+              >
+                {(settings.closeToTray ?? true) ? "ON" : "OFF"}
+              </button>
+            </div>
+          </section>
         </div>
       )}
 
@@ -470,7 +533,7 @@ export function SettingsView({
                 data-testid="copy-mcp-server-cfg-btn"
                 onClick={() => {
                   if (!localMcpInfo) return;
-                  void navigator.clipboard?.writeText(localMcpInfo.configJson).catch(() => {});
+                  void copyTextNative(localMcpInfo.configJson);
                   setCopiedMcpCfg(true);
                   flash(isZh ? "已复制 All Set MCP 配置" : "MCP config copied");
                   window.setTimeout(() => setCopiedMcpCfg(false), 2000);
@@ -505,6 +568,18 @@ export function SettingsView({
               </div>
               <div className="flex items-center gap-1.5">
                 <input ref={skillImportRef} type="file" accept=".json,.md" onChange={handleImportSkillOrPlugin} className="hidden" />
+                <button
+                  type="button"
+                  data-testid="settings-open-plugins-dir-btn"
+                  onClick={async () => {
+                    const res = await openLocalPath(pluginsDir || "plugins");
+                    if (!res.ok) flash(res.error ?? (isZh ? "无法打开插件目录" : "Unable to open plugins folder"));
+                  }}
+                  className="as-btn-ghost flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium"
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  <span>{isZh ? "打开插件目录" : "Open Plugins Dir"}</span>
+                </button>
                 <button type="button" data-testid="ext-toggle-add-btn" onClick={() => setShowAddExt((v) => !v)} className="as-btn-primary flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium"><Plus className="h-3.5 w-3.5" weight="bold" /><span>{isZh ? "连接工具" : "Add Tool"}</span></button>
                 <MoreMenu testId="ext-more-menu" title={isZh ? "更多操作" : "More"} items={[{ id: "import-skill", label: isZh ? "导入工具配置 (.md / .json)" : "Import SKILL / JSON", icon: UploadSimple, onClick: () => skillImportRef.current?.click() }, { id: "rescan", label: isZh ? "刷新本地工具目录" : "Rescan plugins/", icon: ArrowsClockwise, onClick: () => void refreshDiskPlugins() }]} />
               </div>
@@ -660,7 +735,28 @@ export function SettingsView({
               </div>
             )}
             {syncCfg.channel === "folder" && (
-              <input value={syncCfg.folderPath} onChange={(e) => store.updateSettings({ sync: { ...syncCfg, folderPath: e.target.value } })} placeholder={isZh ? "选择或填入本地同步文件夹路径" : "Sync folder path"} className="as-input mt-3 w-full rounded-xl px-3 py-2 text-xs" />
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <input value={syncCfg.folderPath} onChange={(e) => store.updateSettings({ sync: { ...syncCfg, folderPath: e.target.value } })} placeholder={isZh ? "选择或填入本地同步文件夹路径" : "Sync folder path"} className="as-input min-w-0 flex-1 rounded-xl px-3 py-2 text-xs" />
+                <button
+                  type="button"
+                  data-testid="sync-pick-folder-btn"
+                  onClick={async () => {
+                    if (!isTauriRuntime()) {
+                      flash(isZh ? "仅桌面端支持原生文件夹选择框" : "Native folder picker requires desktop app");
+                      return;
+                    }
+                    const picked = await pickSyncFolder(syncCfg.folderPath || undefined);
+                    if (picked) {
+                      store.updateSettings({ sync: { ...syncCfg, folderPath: picked } });
+                      flash(isZh ? "已选择同步文件夹" : "Sync folder selected");
+                    }
+                  }}
+                  className="as-btn-ghost inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium"
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  <span>{isZh ? "选择文件夹" : "Choose Folder"}</span>
+                </button>
+              </div>
             )}
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-1.5 text-xs" style={{ color: "var(--as-ink-muted)" }}><ShieldCheck className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--as-sage)" }} /><span>{isZh ? "多端改动将按最新时间自动合并，无需手动处理" : "Changes merge automatically by latest edit."}</span></div>
@@ -675,6 +771,18 @@ export function SettingsView({
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={handleExportJson} className="as-btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium"><DownloadSimple className="h-3.5 w-3.5" weight="bold" /><span>{t("exportJsonBtn")}</span></button>
                 <button type="button" onClick={() => jsonFileRef.current?.click()} className="as-btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium"><UploadSimple className="h-3.5 w-3.5" weight="bold" /><span>{t("importJsonBtn")}</span></button>
+                <button
+                  type="button"
+                  data-testid="settings-open-data-dir-btn"
+                  onClick={async () => {
+                    const res = await openLocalPath("data");
+                    if (!res.ok) flash(res.error ?? (isZh ? "无法打开数据目录" : "Unable to open data folder"));
+                  }}
+                  className="as-btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium"
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  <span>{isZh ? "打开数据目录" : "Open Data Dir"}</span>
+                </button>
               </div>
               {confirmReset ? (
                 <div className="flex gap-1.5">
@@ -790,7 +898,18 @@ export function SettingsView({
                             </span>
                           </button>
                         )}
-                        <a href={updateResult.releaseUrl} target="_blank" rel="noreferrer" className={`${updateResult.canAutoInstall ? "as-btn-ghost" : "as-btn-primary"} inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium`}>
+                        <a
+                          href={updateResult.releaseUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => {
+                            if (isTauriRuntime()) {
+                              e.preventDefault();
+                              void openExternalUrl(updateResult.releaseUrl);
+                            }
+                          }}
+                          className={`${updateResult.canAutoInstall ? "as-btn-ghost" : "as-btn-primary"} inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium`}
+                        >
                           <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" />
                           <span>{updateResult.canAutoInstall ? (isZh ? "手动下载" : "Manual") : (isZh ? "下载新版本" : "Download Update")}</span>
                         </a>
@@ -848,6 +967,12 @@ export function SettingsView({
                   href="https://github.com/T-Bye/all-set/releases"
                   target="_blank"
                   rel="noreferrer"
+                  onClick={(e) => {
+                    if (isTauriRuntime()) {
+                      e.preventDefault();
+                      void openExternalUrl("https://github.com/T-Bye/all-set/releases");
+                    }
+                  }}
                   className="inline-flex items-center gap-1 font-medium hover:underline"
                   style={{ color: "var(--as-accent-text, var(--as-accent))" }}
                 >

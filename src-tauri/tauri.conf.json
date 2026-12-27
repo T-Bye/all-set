@@ -40,6 +40,11 @@
     ]
   },
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["allset"]
+      }
+    },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDcxNzMzNzAxMEE4OURGODQKUldTRTM0a0tBVGR6Y1RMSWlubFJWTzdnTUU0Z3dnNE1lZ29UUXc5OU1pa0dLb3FKRzZPRWZZbmoK",
       "endpoints": [

@@ -1,10 +1,13 @@
 use crate::domain::WorkspaceSnapshot;
 use crate::infra::storage::WorkspaceRepository;
+use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 
 pub struct AppState {
     pub snapshot: Mutex<Option<WorkspaceSnapshot>>,
     pub repository: Box<dyn WorkspaceRepository>,
+    pub close_to_tray: AtomicBool,
+    pub tray_hint_shown: AtomicBool,
 }
 
 impl AppState {
@@ -13,6 +16,8 @@ impl AppState {
         Self {
             snapshot: Mutex::new(initial),
             repository,
+            close_to_tray: AtomicBool::new(true),
+            tray_hint_shown: AtomicBool::new(false),
         }
     }
 }

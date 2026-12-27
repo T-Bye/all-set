@@ -1,25 +1,24 @@
 <div align="center">
-  <img src="./public/app-icon.png" alt="All Set" width="88" height="88" style="border-radius: 22px;" />
+  <img src="https://raw.githubusercontent.com/T-Bye/all-set/main/public/app-icon.png" alt="All Set" width="88" height="88" />
   <h1>All Set</h1>
   <p><strong>每一天，从容就绪。</strong></p>
-  <p>本地优先的跨平台一体化个人日程、待办、习惯、双链笔记、RSS 订阅与 AI 知识空间。</p>
+  <p>一款安静、轻快、免费开源的一体化桌面空间——把<strong>今天、日历、任务、习惯、笔记与收藏（网站、提示语、MCP、Skill 与订阅）</strong>收进同一个窗口，打开即用，数据只留在你自己的电脑里。</p>
 
   <p>
-    <strong>简体中文</strong> · <a href="./README_EN.md">English</a>
+    <strong>简体中文</strong> · <a href="./README_EN.md">English</a> · <a href="https://t-bye.github.io/all-set/">在线主页</a> · <a href="https://github.com/T-Bye/all-set/releases/latest">下载桌面版</a>
   </p>
 
   <p>
-    <a href="https://github.com/T-Bye/all-set/releases">
+    <a href="https://github.com/T-Bye/all-set/releases/latest">
       <img src="https://img.shields.io/github/v/release/T-Bye/all-set?style=flat-square&color=d6363c" alt="Release" />
+    </a>
+    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2c2c36?style=flat-square" alt="Platform" />
+    <a href="./LICENSE">
+      <img src="https://img.shields.io/badge/license-MITNC--1.0-c92a2a?style=flat-square" alt="License MITNC-1.0" />
     </a>
     <a href="https://github.com/T-Bye/all-set/actions/workflows/ci.yml">
       <img src="https://img.shields.io/github/actions/workflow/status/T-Bye/all-set/ci.yml?style=flat-square&label=CI" alt="CI" />
     </a>
-    <a href="./LICENSE">
-      <img src="https://img.shields.io/badge/license-MITNC--1.0-c92a2a?style=flat-square" alt="License MITNC-1.0" />
-    </a>
-    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2c2c36?style=flat-square" alt="Platform" />
-    <img src="https://img.shields.io/badge/Tauri%202-Rust%20%2B%20React%2019-e09f5a?style=flat-square" alt="Tech Stack" />
   </p>
 </div>
 
@@ -27,9 +26,9 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/today-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="./docs/screenshots/today-light.png" />
-    <img src="./docs/screenshots/today-dark.png" alt="All Set — 今天总览" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-light.png" />
+    <img src="https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-dark.png" alt="All Set — 今天总览" width="100%" />
   </picture>
 </p>
 
@@ -37,55 +36,61 @@
 
 ## 为什么选择 All Set？
 
-多数效率工具把「日程、任务、习惯、笔记、阅读、AI」切分成五六个彼此割裂的 App，还动辄绑定云账号和会员墙。**All Set** 把它们收进一个秒开、克制、数据 100% 留在本地 SQLite 的原生桌面空间里：
+日程在日历里，待办在清单里，灵感和好文章散落在笔记与浏览器书签里——每天光是在五六个应用之间来回切换，就足够让人分心。
 
-- **原生轻量 · 无边框一体化桌面**：基于 Tauri 2 + Rust 构建，内置 SQLite（WAL + FTS5 全文检索），系统托盘常驻，`Alt+Space` 跨窗口随时速记，`Ctrl/Cmd+K` 毫秒级图谱检索。
-- **朱砂玄墨 · 浅/深双模视觉**：统一的品牌折纸飞鸟图标与 Phosphor 圆润图标体系，兼顾日间暖宣纸与夜间玄墨炭黑的高对比阅读体验。
-- **真正的实体互通**：待办拖拽进日历直接排期、笔记待办块一键转任务、`[[双链]]` 自动生成底部反向链接、RSS 好文章一键存为 Markdown 笔记。
-- **本地知识大脑 & 内置 MCP Server**：无需上传隐私数据，既支持应用内「会前简报」（带可点击引用与缺口提醒），也能以 `all-set --mcp` 暴露标准 MCP 工具供外部 AI Agent 读写。
-- **开放自由 · 纯开源不商用**：支持 WebDAV / 同步文件夹 / 自建 Cloudflare Workers + D1 多端自动合并，支持 Ed25519 签名验证的应用内一键更新，无广告、无会员墙、无遥测。
+**All Set** 把这些日常事安静地收进一个打开就能用的桌面空间里：不用注册账号，没有广告和会员弹窗，断网一样顺畅。
+
+- **打开即用，安静不打扰**：无边框一体化窗口设计，启动快、占用轻；平时安静停在桌面右下角托盘里，随时按下 `Alt+Space` 就能记下灵感，按 `Ctrl/Cmd+K` 一秒找回任何日程、待办或笔记。
+- **白天夜晚都舒服**：专为久看不累打磨的「暖宣纸浅色」与「玄墨深色」双模主题，白天清透、夜晚沉静，把注意力留给正在做的事。
+- **事情彼此相连，不用重复抄写**：待办直接拖进日历排期，笔记里的勾选框一点就能转成任务，读到好文章一键存进笔记，再用 `[[双链]]` 把相关想法自然串起来。
+- **贴心提醒，也懂你手头的事**：日程临近自动弹出应用内卡片与系统原生通知，不怕错过重要安排；内置会前速览小助手，也能让你常用的 AI 工具直接读懂你的日程和笔记。
+- **数据归你，升级省心**：所有记录默认保存在本机，随时可备份、可导出；想在多台电脑间同步，用常用网盘或同步文件夹就能自动合并最新修改。新版本发布时自动提醒，点一下即可完成更新。
 
 ---
 
 ## 界面预览
 
-### 浅色与深色双模（朱砂玄墨 · Crimson Noir）
+### 浅色与深色双模（朱砂玄墨）
 
 | 玄墨深色（默认） | 暖宣浅色 |
 | :---: | :---: |
-| ![玄墨深色](./docs/screenshots/today-dark.png) | ![暖宣浅色](./docs/screenshots/today-light.png) |
+| ![玄墨深色](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-dark.png) | ![暖宣浅色](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-light.png) |
 
-### 核心模块一览
+### 日常场景一览
 
-| 互联日历（日 / 3日 / 周 / 月 · 拖拽排期与拉伸时长） | 待办任务（清单 / 三列看板 · 重复任务 & 一键专注） |
+| 拖拽排期日历（日 / 3 日 / 周 / 月 · 拖入待办与拉动时长） | 待办与专注（清单 / 看板 · 重复任务 & 专注计时） |
 | :---: | :---: |
-| ![互联日历](./docs/screenshots/calendar-week.png) | ![待办看板](./docs/screenshots/tasks-kanban.png) |
+| ![拖拽排期日历](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/calendar-week.png) | ![待办与专注](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/tasks-kanban.png) |
 
-| 双模 Markdown 笔记（`[[双链]]` & 反向链接 · 网页剪藏） | 本地 AI 助手（会前简报 · 可点击知识引用 · 外部 MCP 工具） |
+| 笔记与双链（流畅写作 · 网页摘录 · 双向关联） | 个人小助手（会前速览 · 一键直达相关记录） |
 | :---: | :---: |
-| ![双链笔记](./docs/screenshots/notes-graph.png) | ![AI 会前简报](./docs/screenshots/ai-briefing.png) |
+| ![笔记与双链](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/notes-graph.png) | ![个人小助手](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/ai-briefing.png) |
 
 ---
 
-## 核心功能矩阵
+## 在一个应用里，打理好每一天
 
-| 模块 | 亮点能力 |
+| 空间 | 你可以做什么 |
 | --- | --- |
-| **今天（Today）** | 今日待办（自动过滤未来任务）+ 自适应免滚动时间轴 + 习惯打卡 + 随手记 + 顶部专注胶囊 |
-| **日历（Calendar）** | 日 / 3 日 / 周 / 月视图、迷你月历浮层、待安排待办拖拽排期、15 分钟步进拉伸时长、重复周期、`.ics` 导入导出 |
-| **任务（Tasks）** | 清单 / 三列看板状态记忆、高频标签与搜索浮层、子任务、重复任务自动续期、25/45/60m 番茄钟与心流正计时 |
-| **习惯（Habits）** | 预置协调配色、连胜（Streaks）统计、28 天可点击补卡热力图 |
-| **笔记（Notes）** | 最爱 / 最近 / 文件夹分类、网页剪藏、块编辑 ↔ Markdown 源码双向切换、`[[双链]]` 与反向链接、`.md` 导入导出 |
-| **订阅（RSS）** | 内置 20 个精选源、桌面端无跨域直拉 RSS 2.0 / Atom、未读筛选、一键存笔记 / 稍后读、OPML 导入导出 |
-| **常用（Vault）** | 常用网站收藏（自动图标、置顶、浏览器书签导入）+ 常用提示语（支持 `{{变量}}` 填词一键复制，随时在 `Ctrl+K` / AI 中复用） |
-| **提醒系统** | 日程提前提醒、排期任务到点提醒、习惯每日轻提醒；应用内卡片 + 轻柔提示音 + 系统原生桌面通知 |
-| **多端同步 & 自动更新** | 确定性 LWW 自动合并（本机 / WebDAV / 同步文件夹 / [`cloud-sync/`](./cloud-sync) 自建服务）；Ed25519 签名验证的应用内自动更新 |
+| **今天** | 打开就能看清今日待办、时间轴安排、习惯打卡与随手记，自动藏起未来杂事，专注当下 |
+| **日历** | 日 / 3 日 / 周 / 月视图随心切换；待办直接拖进时间槽排期、拉动边沿微调时长，支持重复日程与常见日历导入导出 |
+| **任务** | 清单与三列看板自由切换，支持子任务、重复周期、标签筛选，以及 25 / 45 / 60 分钟番茄钟与正计时专注 |
+| **习惯** | 记录每日坚持与连续打卡天数，28 天热力图一目了然，忘记打卡也能随时点击补录 |
+| **笔记** | 收藏夹与文件夹清晰归类，支持网页正文一键摘录、`[[双链]]` 互相跳转，也可切换纯文本写作或导出本地文件 |
+| **收藏** | 五合一资料与工具箱：把常用**网站**（支持浏览器书签导入）、高频**提示语**（填好变量一键复制）、**MCP**、**Skill** 与 **订阅**（内置 20 个精选信息源、筛选未读、好文章一键存为笔记或稍后读）分门别类收好，随手取用 |
+| **桌面与提醒** | 无边框一体化窗口、右下角托盘快捷菜单、开机自启与窗口记忆；配合应用内提醒卡、轻柔提示音与系统原生通知，重要日程不错过 |
+| **同步与更新** | 支持常用网盘、同步文件夹或自建服务多端同步并自动合并最新改动；有新版本时自动提醒，应用内一键更新 |
 
 ---
 
-## 内置本地 MCP Server（让外部 AI 读取你的 All Set 记忆）
+## 让常用 AI 工具也能读懂你的日程和笔记
 
-All Set 桌面端内置标准 `stdio` MCP Server，可直接接入 **Antigravity / Cursor / Codex** 等支持 MCP 的 AI 客户端（在 **「设置 → AI 与工具」** 中也可一键复制本机完整配置）：
+如果你平时在用 **Antigravity / Cursor / Codex** 等 AI 工具，可以把 All Set 里本地保存的日程、待办和笔记直接分享给它们使用——全程只在本机读取，不经过第三方服务器。
+
+打开应用内的 **「设置 → AI 与工具」**，一键复制配置粘贴过去即可接通。之后你可以直接让 AI 帮你查看今天安排、整理会前背景、搜索历史笔记，或者直接帮你新建任务、安排日程。
+
+<details>
+<summary>展开查看通用接入配置（面向需要手动配置的用户）</summary>
 
 ```json
 {
@@ -98,14 +103,37 @@ All Set 桌面端内置标准 `stdio` MCP Server，可直接接入 **Antigravity
 }
 ```
 
-暴露的 8 个本地工具：`allset_get_today` · `allset_search_memory` · `allset_meeting_briefing` · `allset_get_note` · `allset_create_task` · `allset_complete_task` · `allset_schedule_event` · `allset_put_note`。
+可用能力包括：查看今日概览、检索历史记忆、生成会前简报、读取与写入笔记、创建与完成任务、安排日历日程。
+
+</details>
 
 ---
 
-## 下载安装与本地开发
+## 下载与安装
 
-### 下载桌面版
-前往 **[GitHub Releases](https://github.com/T-Bye/all-set/releases)** 下载对应平台的安装包（Windows `.msi` / `.exe`、macOS `.dmg`、Linux `.AppImage` / `.deb`）。安装后支持在 **「设置 → 关于与更新」** 中直接检测并应用内一键重启升级。
+前往 **[GitHub Releases](https://github.com/T-Bye/all-set/releases/latest)** 下载对应系统的安装包，双击即可使用：
+
+- **Windows**：`.exe` 或 `.msi` 安装包
+- **macOS**：`.dmg` 安装镜像
+- **Linux**：`.AppImage` 或 `.deb` 安装包
+
+安装后有新版本时会自动提醒，你也可以随时在 **「设置 → 关于与更新」** 中点击一键升级。欢迎访问 **[All Set 在线主页](https://t-bye.github.io/all-set/)** 了解更多。
+
+---
+
+## 开发者与源码
+
+<details>
+<summary>展开查看技术栈、目录结构与本地编译命令</summary>
+
+### 技术栈与目录
+
+| 模块 | 说明 | 目录 |
+| --- | --- | --- |
+| 桌面外壳与本地存储 | Tauri 2 · Rust · SQLite（WAL + FTS5）· 签名自动更新 · 内置 MCP Server | [`src-tauri/`](./src-tauri) |
+| 前端界面 | React 19 · TypeScript · Vite 6 · Tailwind CSS v4 · Phosphor Icons | [`src/`](./src) |
+| 自建同步服务（可选） | Cloudflare Workers + D1 | [`cloud-sync/`](./cloud-sync) |
+| 在线主页与设计文档 | 静态落地页与产品 / 设计规格 | [`website/`](./website) · [`docs/`](./docs) |
 
 ### 从源码运行
 
@@ -119,10 +147,10 @@ npm install
 # 仅前端开发预览（http://localhost:1420）
 npm run dev
 
-# 启动原生 Tauri 桌面端开发模式
+# 启动桌面端开发模式
 npm run tauri dev
 
-# 运行全量类型检查、属性测试与 Rust 测试
+# 类型检查与测试
 npm run typecheck
 npm test
 cargo test --manifest-path src-tauri/Cargo.toml
@@ -131,21 +159,12 @@ cargo test --manifest-path src-tauri/Cargo.toml
 npm run tauri build
 ```
 
----
+更多开发文档：[产品规格 (`docs/PRODUCT.md`)](./docs/PRODUCT.md) · [设计系统 (`docs/DESIGN.md`)](./docs/DESIGN.md) · [工程规范 (`AGENT.md`)](./AGENT.md)
 
-## 项目结构与技术栈
-
-| 层级 | 技术选型 | 目录 |
-| --- | --- | --- |
-| **桌面外壳与后端** | Tauri 2 · Rust · SQLite (`rusqlite` WAL + FTS5) · `tauri-plugin-updater` | [`src-tauri/`](./src-tauri) |
-| **前端界面** | React 19 · TypeScript · Vite 6 · Tailwind CSS v4 · Phosphor Icons | [`src/`](./src) |
-| **自建同步服务** | Cloudflare Workers + D1（可选开源部署） | [`cloud-sync/`](./cloud-sync) |
-| **官网与文档** | 静态落地页 + 产品/设计规格 | [`website/`](./website) · [`docs/`](./docs) |
-
-更多文档：[产品规格 (`docs/PRODUCT.md`)](./docs/PRODUCT.md) · [设计系统 (`docs/DESIGN.md`)](./docs/DESIGN.md) · [工程规范 (`AGENT.md`)](./AGENT.md)
+</details>
 
 ---
 
 ## 开源协议
 
-本项目采用 **[MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE)** 开源发布，纯开源不商用。
+本项目采用 **[MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE)** 开源发布，纯开源、不商用。

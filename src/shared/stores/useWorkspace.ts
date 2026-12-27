@@ -4,14 +4,14 @@ import {
 } from "@shared/api/tauriBridge";
 import {
   createSeedWorkspace, DEFAULT_BOOKMARKS, DEFAULT_FOLDERS, DEFAULT_PROMPTS,
-  DEFAULT_REMINDER_SETTINGS, DEFAULT_RSS_FEEDS, DEFAULT_SETTINGS, DEFAULT_SYNC_SETTINGS,
+  DEFAULT_REMINDER_SETTINGS, DEFAULT_RSS_FEEDS, DEFAULT_SAVED_TOOLS, DEFAULT_SETTINGS, DEFAULT_SYNC_SETTINGS,
 } from "@shared/api/seed";
 import {
   isValidColorPalette, type AppInfo, type BlockType, type BookmarkItem, type CalendarEvent,
   type ColorPalette, type HabitColor, type NoteBlock, type NoteFolder,
   type NotePage, type Priority, type PromptSnippet, type RepeatRule, type RssArticle,
-  type RssFeed, type StorageStatus, type TaskItem, type TaskStatus, type UserSettings,
-  type WorkspaceSnapshot,
+  type RssFeed, type SavedToolItem, type SavedToolKind, type StorageStatus, type TaskItem,
+  type TaskStatus, type UserSettings, type WorkspaceSnapshot,
 } from "@shared/types/workspace";
 import { createId, getTodayISO } from "@shared/utils/date";
 import { computeNextRepeatDate } from "@shared/utils/recurrence";
@@ -515,6 +515,80 @@ export function useWorkspace() {
     return added;
   }, [commit]);
 
+  const addSavedTool = useCallback((p: { kind: SavedToolKind; name: string; description?: string; command: string; url?: string; category?: string; pinned?: boolean }) => {
+    const item: SavedToolItem = {
+      id: createId("st"),
+      kind: p.kind,
+      name: p.name.trim() || (p.kind === "mcp" ? "新 MCP" : "新 Skill"),
+      description: p.description?.trim() ?? "",
+      command: p.command.trim(),
+      url: p.url?.trim() ? normalizeUrl(p.url) : undefined,
+      category: p.category?.trim() || (p.kind === "mcp" ? "MCP" : "Skill"),
+      pinned: p.pinned ?? false,
+      usageCount: 0,
+      ...stamp(),
+    };
+    commit((prev) => ({ ...prev, savedTools: [item, ...(prev.savedTools ?? DEFAULT_SAVED_TOOLS)] }));
+    return item;
+  }, [commit, workspace.deviceId]);
+
+  const updateSavedTool = useCallback((id: string, patch: Partial<SavedToolItem>) => {
+    const now = Date.now(), dev = devId();
+    commit((prev) => ({
+      ...prev,
+      savedTools: (prev.savedTools ?? DEFAULT_SAVED_TOOLS).map((s) => (s.id === id ? { ...s, ...patch, updatedAt: now, deviceId: dev } : s)),
+    }));
+  }, [commit, workspace.deviceId]);
+
+  const deleteSavedTool = useCallback((id: string) => {
+    commit((prev) => {
+      const list = prev.savedTools ?? DEFAULT_SAVED_TOOLS;
+      const target = list.find((s) => s.id === id);
+      if (target) pushUndo(target.name, prev);
+      return { ...prev, savedTools: list.filter((s) => s.id !== id) };
+    });
+  }, [commit, pushUndo]);
+
+  const bumpSavedToolUsage = useCallback((id: string) => {
+    const now = Date.now(), dev = devId();
+    commit((prev) => ({
+      ...prev,
+      savedTools: (prev.savedTools ?? DEFAULT_SAVED_TOOLS).map((s) => (s.id === id ? { ...s, usageCount: (s.usageCount ?? 0) + 1, updatedAt: now, deviceId: dev } : s)),
+    }));
+  }, [commit, workspace.deviceId]);
+
+  const importSavedTools = useCallback((incoming: { kind: SavedToolKind; name: string; description?: string; command: string; url?: string; category?: string }[]): number => {
+    let added = 0;
+    commit((prev) => {
+      const existing = prev.savedTools ?? DEFAULT_SAVED_TOOLS;
+      const seen = new Set(existing.map((x) => `${x.kind}:${x.name.trim().toLowerCase()}`));
+      const nextNew: SavedToolItem[] = [];
+      for (const item of incoming) {
+        if (!item.name.trim() && !item.command.trim()) continue;
+        const name = item.name.trim() || item.command.trim().slice(0, 24);
+        const key = `${item.kind}:${name.toLowerCase()}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        nextNew.push({
+          id: createId("st"),
+          kind: item.kind,
+          name,
+          description: item.description?.trim() ?? "",
+          command: item.command.trim(),
+          url: item.url?.trim() || undefined,
+          category: item.category?.trim() || "导入",
+          pinned: false,
+          usageCount: 0,
+          updatedAt: Date.now(),
+          deletedAt: null,
+        });
+      }
+      added = nextNew.length;
+      return { ...prev, savedTools: [...nextNew, ...existing] };
+    });
+    return added;
+  }, [commit]);
+
   // --- O(N + M) External Entity Merge ---
   const mergeExternalEntities = useCallback((payload: { tasks?: TaskItem[]; events?: CalendarEvent[]; notes?: NotePage[] }) => {
     const mergeById = <T extends { id: string }>(existing: T[], incoming: T[]): T[] => {
@@ -578,7 +652,8 @@ export function useWorkspace() {
     moveNoteToFolder, addFolder, deleteFolder, updateNotePage, deleteNotePage, appendNoteBlock,
     addRssFeed, refreshRssFeed, deleteRssFeed, markRssArticleRead, saveRssArticleToNote, importRssFeeds,
     addBookmark, updateBookmark, deleteBookmark, importBookmarks, addPrompt, updatePrompt, deletePrompt,
-    bumpPromptUsage, importPrompts, mergeExternalEntities, undoNotice, performUndo, dismissUndo,
+    bumpPromptUsage, importPrompts, addSavedTool, updateSavedTool, deleteSavedTool, bumpSavedToolUsage, importSavedTools,
+    mergeExternalEntities, undoNotice, performUndo, dismissUndo,
     updateSettings, replaceWorkspace, resetDemoWorkspace,
   };
 }

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Broadcast,
   CalendarDots,
   CheckSquare,
   Command,
@@ -51,7 +50,6 @@ const NAV_GROUPS: NavGroup[] = [
     labelEn: "LIBRARY",
     items: [
       { id: "notes", labelKey: "navNotes", icon: Notebook },
-      { id: "rss", labelKey: "navRss", icon: Broadcast },
       { id: "vault", labelKey: "navVault", icon: Star },
     ],
   },
@@ -122,7 +120,7 @@ export function Sidebar({
 
   const badgeFor = (id: NavTab): number | null => {
     if (id === "tasks" && openTasksCount > 0) return openTasksCount;
-    if (id === "rss" && unreadRssCount > 0) return unreadRssCount;
+    if (id === "vault" && unreadRssCount > 0) return unreadRssCount;
     return null;
   };
 

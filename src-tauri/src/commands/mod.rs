@@ -16,7 +16,13 @@ use crate::infra::secrets::{load_local_secrets, save_local_secret};
 use crate::infra::sync::{sync_with_folder, sync_with_webdav, SyncResult};
 use crate::state::AppState;
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
 
 #[tauri::command]
 pub fn get_app_info() -> AppInfo {
@@ -193,8 +199,56 @@ pub async fn check_app_update() -> Result<AppUpdateInfo, AppError> {
 }
 
 #[tauri::command]
-pub fn send_native_notification(title: String, body: String) -> Result<(), AppError> {
-    send_os_notification(&title, &body)
+pub fn send_native_notification(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    title: String,
+    body: String,
+) -> Result<(), AppError> {
+    let icon_path = state.repository.data_dir().join("all-set-toast-icon.png");
+    let icon_opt = icon_path.exists().then_some(icon_path);
+    send_os_notification(&app, icon_opt, &title, &body)
+}
+
+#[tauri::command]
+pub fn update_tray_status(app: AppHandle, tooltip: String) -> Result<(), AppError> {
+    if let Some(tray) = app.tray_by_id("allset-tray") {
+        let clean = tooltip.trim().chars().take(120).collect::<String>();
+        let _ = tray.set_tooltip(Some(if clean.is_empty() {
+            "All Set".to_string()
+        } else {
+            clean
+        }));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_close_to_tray(state: State<'_, AppState>, enabled: bool) {
+    state.close_to_tray.store(enabled, Ordering::Relaxed);
+}
+
+#[tauri::command]
+pub fn get_autostart_enabled(app: AppHandle) -> Result<bool, AppError> {
+    app.autolaunch()
+        .is_enabled()
+        .map_err(|e| AppError::storage(format!("无法读取开机自启动状态: {e}")))
+}
+
+#[tauri::command]
+pub fn set_autostart_enabled(app: AppHandle, enabled: bool) -> Result<bool, AppError> {
+    if enabled {
+        app.autolaunch()
+            .enable()
+            .map_err(|e| AppError::storage(format!("开启开机自启动失败: {e}")))?;
+    } else {
+        app.autolaunch()
+            .disable()
+            .map_err(|e| AppError::storage(format!("关闭开机自启动失败: {e}")))?;
+    }
+    app.autolaunch()
+        .is_enabled()
+        .map_err(|e| AppError::storage(format!("读取开机自启动状态失败: {e}")))
 }
 
 #[tauri::command]
@@ -265,4 +319,103 @@ pub fn get_mcp_server_config(state: State<'_, AppState>) -> LocalMcpServerInfo {
             "allset_put_note".into(),
         ],
     }
+}
+
+#[tauri::command]
+pub fn open_external_url(app: AppHandle, url: String) -> Result<(), AppError> {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::storage("URL 不能为空"));
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if !(lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("mailto:"))
+    {
+        return Err(AppError::storage(format!("不支持的外部链接协议: {trimmed}")));
+    }
+    log::info!("Opening external URL: {trimmed}");
+    app.opener()
+        .open_url(trimmed, None::<&str>)
+        .map_err(|e| {
+            log::error!("Failed to open external URL {trimmed}: {e}");
+            AppError::storage(format!("无法打开外部链接: {e}"))
+        })
+}
+
+#[tauri::command]
+pub fn open_local_path(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<String, AppError> {
+    let trimmed = path.trim();
+    let (resolved, ensure_dir) = match trimmed {
+        "" | "data" => (state.repository.data_dir().to_path_buf(), true),
+        "plugins" => {
+            let base = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| state.repository.data_dir().to_path_buf());
+            (base.join("plugins"), true)
+        }
+        other => (PathBuf::from(other), false),
+    };
+
+    if ensure_dir {
+        let _ = std::fs::create_dir_all(&resolved);
+    } else if !resolved.exists() {
+        return Err(AppError::storage(format!(
+            "路径不存在: {}",
+            resolved.display()
+        )));
+    }
+
+    let resolved_str = resolved.to_string_lossy().to_string();
+    log::info!("Opening local path: {resolved_str}");
+    app.opener()
+        .open_path(&resolved_str, None::<&str>)
+        .map_err(|e| {
+            log::error!("Failed to open local path {resolved_str}: {e}");
+            AppError::storage(format!("无法打开本地目录: {e}"))
+        })?;
+    Ok(resolved_str)
+}
+
+#[tauri::command]
+pub async fn pick_folder_dialog(
+    app: AppHandle,
+    title: Option<String>,
+    default_path: Option<String>,
+) -> Result<Option<String>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dialog = app.dialog().file();
+        if let Some(t) = title.filter(|s| !s.trim().is_empty()) {
+            dialog = dialog.set_title(t);
+        }
+        if let Some(dir) = default_path.filter(|s| !s.trim().is_empty()) {
+            let p = PathBuf::from(dir);
+            if p.exists() {
+                dialog = dialog.set_directory(p);
+            }
+        }
+        let picked = dialog
+            .blocking_pick_folder()
+            .and_then(|f| f.into_path().ok())
+            .map(|p| p.to_string_lossy().to_string());
+        Ok(picked)
+    })
+    .await
+    .map_err(|e| {
+        log::error!("Folder picker join error: {e}");
+        AppError::storage(format!("打开文件夹选择框失败: {e}"))
+    })?
+}
+
+#[tauri::command]
+pub fn write_clipboard_text(app: AppHandle, text: String) -> Result<(), AppError> {
+    app.clipboard().write_text(text).map_err(|e| {
+        log::error!("Failed to write clipboard text: {e}");
+        AppError::storage(format!("写入剪贴板失败: {e}"))
+    })
 }

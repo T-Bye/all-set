@@ -1,25 +1,24 @@
 <div align="center">
-  <img src="./public/app-icon.png" alt="All Set" width="88" height="88" style="border-radius: 22px;" />
+  <img src="https://raw.githubusercontent.com/T-Bye/all-set/main/public/app-icon.png" alt="All Set" width="88" height="88" />
   <h1>All Set</h1>
   <p><strong>Every Day, Calmly All Set.</strong></p>
-  <p>A local-first, cross-platform desktop planner uniting Calendar, Tasks, Habits, Bidirectional Markdown Notes, RSS Feeds, Prompt Vault, and Local AI Memory.</p>
+  <p>A calm, fast, free and open-source desktop workspace that brings <strong>Today, Calendar, Tasks, Habits, Notes, and Saved (Bookmarks, Prompts, MCP, Skills &amp; Feeds)</strong> together in one quiet window—offline-ready and completely yours.</p>
 
   <p>
-    <a href="./README.md">简体中文</a> · <strong>English</strong>
+    <a href="./README.md">简体中文</a> · <strong>English</strong> · <a href="https://t-bye.github.io/all-set/">Homepage</a> · <a href="https://github.com/T-Bye/all-set/releases/latest">Download</a>
   </p>
 
   <p>
-    <a href="https://github.com/T-Bye/all-set/releases">
+    <a href="https://github.com/T-Bye/all-set/releases/latest">
       <img src="https://img.shields.io/github/v/release/T-Bye/all-set?style=flat-square&color=d6363c" alt="Release" />
+    </a>
+    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2c2c36?style=flat-square" alt="Platform" />
+    <a href="./LICENSE">
+      <img src="https://img.shields.io/badge/license-MITNC--1.0-c92a2a?style=flat-square" alt="License MITNC-1.0" />
     </a>
     <a href="https://github.com/T-Bye/all-set/actions/workflows/ci.yml">
       <img src="https://img.shields.io/github/actions/workflow/status/T-Bye/all-set/ci.yml?style=flat-square&label=CI" alt="CI" />
     </a>
-    <a href="./LICENSE">
-      <img src="https://img.shields.io/badge/license-MITNC--1.0-c92a2a?style=flat-square" alt="License MITNC-1.0" />
-    </a>
-    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2c2c36?style=flat-square" alt="Platform" />
-    <img src="https://img.shields.io/badge/Tauri%202-Rust%20%2B%20React%2019-e09f5a?style=flat-square" alt="Tech Stack" />
   </p>
 </div>
 
@@ -27,9 +26,9 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/today-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="./docs/screenshots/today-light.png" />
-    <img src="./docs/screenshots/today-dark.png" alt="All Set — Today Overview" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-light.png" />
+    <img src="https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-dark.png" alt="All Set — Today Overview" width="100%" />
   </picture>
 </p>
 
@@ -37,39 +36,61 @@
 
 ## Why All Set?
 
-Most productivity stacks fragment your day across five separate cloud apps locked behind subscriptions. **All Set** brings everything into one instant, quiet, local-first SQLite desktop app:
+Your schedule lives in one app, tasks in another, notes in a third, and bookmarks scattered across browser tabs. Just switching between them drains your focus before the day even begins.
 
-- **Native Speed & Frameless Craft**: Built with Tauri 2 + Rust + SQLite (WAL + FTS5 full-text search), system tray residency, `Alt+Space` global capture, and `Ctrl/Cmd+K` graph search.
-- **Unified Crimson Noir Identity**: Cohesive PaperSwift origami emblem, 100% Phosphor Icons, and WCAG AA verified Light (warm parchment) & Dark (obsidian charcoal) modes.
-- **Truly Connected Entities**: Drag tasks straight onto calendar time slots, convert note checkboxes to tasks, link notes with `[[wikilinks]]` and automatic backlinks, and clip web pages or RSS posts into Markdown.
-- **Local Knowledge Brain & Built-in MCP Server**: Grounded meeting briefings with clickable citations inside the app, plus a headless stdio MCP server (`all-set --mcp`) so external AI agents can safely read and update your local planner.
-- **100% Open Source & Non-Commercial**: Built-in WebDAV, sync folder, and self-hostable Cloudflare Workers + D1 sync (`cloud-sync/`), plus Ed25519-signed in-app auto-updates. No ads, no accounts, no telemetry.
+**All Set** gathers your entire day into one instant, quiet desktop app—no account required, no ads, no subscriptions, and everything works smoothly offline.
+
+- **Quiet, native, and always within reach**: A clean frameless desktop window that opens in a blink and rests quietly in your system tray. Press `Alt+Space` anywhere to capture a thought, or `Ctrl/Cmd+K` to find any task, event, or note in a split second.
+- **Easy on the eyes, day and night**: Thoughtfully balanced Warm Parchment Light and Obsidian Dark themes designed for long, calm sessions.
+- **Everything connects naturally**: Drag tasks straight onto your calendar, turn note checklists into tasks in one click, save great articles straight into your notes, and link related ideas with `[[links]]`.
+- **Gentle reminders & helpful AI**: Stay on top of your day with in-app cards, soft chimes, and native desktop notifications. Get quick pre-meeting summaries inside the app, or let your favorite AI tools read your schedule and notes privately on your own machine.
+- **Yours forever, effortless to update**: Your data stays on your device and exports cleanly anytime. Sync across computers with your favorite cloud drive or sync folder—changes merge automatically. When a new version arrives, you'll be notified and can update in one click.
 
 ---
 
-## Screenshots
+## A Look Inside
 
 ### Light & Dark Modes (Crimson Noir)
 
 | Dark Mode (Default) | Light Mode |
 | :---: | :---: |
-| ![Dark Mode](./docs/screenshots/today-dark.png) | ![Light Mode](./docs/screenshots/today-light.png) |
+| ![Dark Mode](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-dark.png) | ![Light Mode](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/today-light.png) |
 
-### Feature Tour
+### Everyday Flow
 
-| Connected Calendar (Day / 3-Day / Week / Month · Drag & Resize) | Tasks (List & 3-Column Kanban · Recurrence & Focus Timer) |
+| Drag-and-Drop Calendar (Day / 3-Day / Week / Month) | Tasks & Focus (List & Board · Repeating Tasks & Focus Timer) |
 | :---: | :---: |
-| ![Calendar Week](./docs/screenshots/calendar-week.png) | ![Tasks Kanban](./docs/screenshots/tasks-kanban.png) |
+| ![Calendar Week](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/calendar-week.png) | ![Tasks Kanban](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/tasks-kanban.png) |
 
-| Dual-Mode Markdown Notes (`[[Wikilinks]]`, Backlinks & Web Clipper) | Local AI Assistant (Meeting Briefings, Citations & MCP Tools) |
+| Connected Notes (Clean Writing · Web Clipper · Backlinks) | Personal Assistant (Meeting Prep · Jump Straight to Sources) |
 | :---: | :---: |
-| ![Notes Graph](./docs/screenshots/notes-graph.png) | ![AI Briefing](./docs/screenshots/ai-briefing.png) |
+| ![Notes Graph](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/notes-graph.png) | ![AI Briefing](https://raw.githubusercontent.com/T-Bye/all-set/main/docs/screenshots/ai-briefing.png) |
 
 ---
 
-## Built-in Local MCP Server (`all-set --mcp`)
+## Everything for Your Day, in One Place
 
-Connect external MCP-compatible AI tools directly to your local All Set SQLite FTS5 memory (one-click JSON copy is also available in **Settings → AI & Tools**):
+| Space | What You Can Do |
+| --- | --- |
+| **Today** | Start with clarity—today's tasks (future clutter tucked away), timeline, habit check-ins, quick scratchpad, and a top focus bar |
+| **Calendar** | Switch between Day, 3-Day, Week, and Month views; drag tasks straight onto time slots, resize durations effortlessly, and import/export standard calendars |
+| **Tasks** | Toggle between a clean List and a 3-column Board with subtasks, repeating schedules, tag filters, and built-in 25 / 45 / 60-minute focus timers |
+| **Habits** | Track daily streaks with a calm 28-day heatmap—click any day to check in or fill in a missed day |
+| **Notes** | Organize with favorites and folders, clip articles from the web, link ideas with `[[wikilinks]]`, switch to plain text anytime, or export local files |
+| **Saved** | Five tidy tabs in one hub: **Bookmarks** (importable from your browser), reusable **Prompts** (fill-in-the-blank templates), **MCP**, **Skills**, and **Feeds** (20 curated sources plus your favorite blogs, with unread filters and one-click save to notes) |
+| **Desktop & Reminders** | Frameless unified window, system tray quick menu, launch at login, window memory, plus native system notifications and gentle chimes |
+| **Sync & Updates** | Sync across devices via cloud drives, sync folders, or your own server with automatic merge; automatic update alerts with one-click in-app updates |
+
+---
+
+## Let Your Favorite AI Tools Understand Your Schedule & Notes
+
+If you use AI tools like **Antigravity, Cursor, or Codex**, you can let them read and help manage your local All Set schedule, tasks, and notes—directly on your computer, without uploading your data to third-party clouds.
+
+Open **Settings → AI & Tools** inside All Set and copy the ready-made setup in one click. Once connected, your AI assistant can check what's on your plate today, prepare meeting summaries, search past notes, create tasks, or schedule time on your calendar.
+
+<details>
+<summary>Show manual setup snippet</summary>
 
 ```json
 {
@@ -82,13 +103,40 @@ Connect external MCP-compatible AI tools directly to your local All Set SQLite F
 }
 ```
 
-Exposes 8 local tools: `allset_get_today`, `allset_search_memory`, `allset_meeting_briefing`, `allset_get_note`, `allset_create_task`, `allset_complete_task`, `allset_schedule_event`, and `allset_put_note`.
+Supported actions include reading today's overview, searching your notes and history, generating meeting prep briefings, reading/saving notes, creating/completing tasks, and scheduling calendar events.
+
+</details>
 
 ---
 
-## Download & Build from Source
+## Download
 
-Grab prebuilt installers for **Windows**, **macOS**, and **Linux** from **[GitHub Releases](https://github.com/T-Bye/all-set/releases)** (with signed in-app auto-updates under **Settings → About & Updates**).
+Grab the installer for your system from **[GitHub Releases](https://github.com/T-Bye/all-set/releases/latest)**:
+
+- **Windows**: `.exe` or `.msi` installer
+- **macOS**: `.dmg` disk image
+- **Linux**: `.AppImage` or `.deb` package
+
+Once installed, All Set notifies you whenever a new release is ready—or check anytime under **Settings → About & Updates** for a one-click update. Visit the **[All Set Homepage](https://t-bye.github.io/all-set/)** for a quick overview.
+
+---
+
+## For Developers
+
+<details>
+<summary>Tech stack, project layout & build commands</summary>
+
+### Stack & Structure
+
+- [`src/`](./src) — React 19 · TypeScript · Vite 6 · Tailwind CSS v4 · Phosphor Icons
+- [`src-tauri/`](./src-tauri) — Tauri 2 · Rust · SQLite (WAL / FTS5) · Signed Auto-Updater · Built-in MCP Server
+- [`cloud-sync/`](./cloud-sync) — Optional self-hosted Cloudflare Workers + D1 sync backend
+- [`website/`](./website) — Static landing page
+- Docs: [`docs/PRODUCT.md`](./docs/PRODUCT.md) · [`docs/DESIGN.md`](./docs/DESIGN.md) · [`AGENT.md`](./AGENT.md)
+
+### Build from Source
+
+Requires Node.js 22+ and Rust stable:
 
 ```bash
 git clone https://github.com/T-Bye/all-set.git
@@ -98,10 +146,10 @@ npm install
 # Web preview (http://localhost:1420)
 npm run dev
 
-# Native Tauri desktop dev mode
+# Native desktop dev mode
 npm run tauri dev
 
-# Typecheck, property-based tests & Rust tests
+# Typecheck & tests
 npm run typecheck
 npm test
 cargo test --manifest-path src-tauri/Cargo.toml
@@ -110,16 +158,10 @@ cargo test --manifest-path src-tauri/Cargo.toml
 npm run tauri build
 ```
 
+</details>
+
 ---
-
-## Architecture & Docs
-
-- [`src/`](./src) — React 19 + TypeScript + Tailwind CSS v4 + Phosphor Icons
-- [`src-tauri/`](./src-tauri) — Tauri 2 + Rust + SQLite (WAL / FTS5 / Graph) + MCP Server + Signed Updater
-- [`cloud-sync/`](./cloud-sync) — Optional self-hosted Cloudflare Workers + D1 sync backend
-- [`website/`](./website) — Static landing page
-- [`docs/PRODUCT.md`](./docs/PRODUCT.md) · [`docs/DESIGN.md`](./docs/DESIGN.md) · [`AGENT.md`](./AGENT.md)
 
 ## License
 
-Released under the **[MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE)**.
+Released under the **[MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE)** — open source and non-commercial.
