@@ -27,6 +27,50 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Validate and sanitize Tauri signing key
+        shell: bash
+        env:
+          RAW_TAURI_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          node <<'EOF'
+          const fs = require("fs");
+          const raw = process.env.RAW_TAURI_KEY || "";
+          if (!raw) {
+            console.error("ERROR: TAURI_SIGNING_PRIVATE_KEY secret is empty.");
+            process.exit(1);
+          }
+          const rawFirst = Buffer.from(raw, "utf8")[0];
+          const hadBom = raw.charCodeAt(0) === 0xFEFF;
+          const clean = raw.replace(/^\uFEFF/, "").trim();
+          const cleanBuf = Buffer.from(clean, "utf8");
+          if (cleanBuf.length === 0) {
+            console.error("ERROR: TAURI_SIGNING_PRIVATE_KEY is empty after trimming.");
+            process.exit(1);
+          }
+          const b0 = cleanBuf[0];
+          if (b0 < 0x41 || b0 > 0x7A) {
+            console.error(`ERROR: TAURI_SIGNING_PRIVATE_KEY has invalid first byte 0x${b0.toString(16)} (decimal ${b0}).`);
+            process.exit(1);
+          }
+          if (!/^[A-Za-z0-9+/=\r\n]+$/.test(clean)) {
+            console.error("ERROR: TAURI_SIGNING_PRIVATE_KEY contains non-Base64 characters.");
+            process.exit(1);
+          }
+          const decoded = Buffer.from(clean, "base64").toString("utf8");
+          if (!decoded.startsWith("untrusted comment:")) {
+            console.error("ERROR: Decoded TAURI_SIGNING_PRIVATE_KEY does not start with a valid minisign header.");
+            process.exit(1);
+          }
+          console.log(`::add-mask::${clean}`);
+          const envFile = process.env.GITHUB_ENV;
+          if (!envFile) {
+            console.error("ERROR: GITHUB_ENV is not defined.");
+            process.exit(1);
+          }
+          const delim = "TAURI_KEY_EOF_" + Math.random().toString(36).slice(2);
+          fs.appendFileSync(envFile, `TAURI_SIGNING_PRIVATE_KEY<<${delim}\n${clean}\n${delim}\n`, "utf8");
+          console.log(`Tauri signing key validated (rawFirstByte=0x${rawFirst.toString(16)}, strippedBom=${hadBom}, cleanLen=${cleanBuf.length}, firstByte=0x${b0.toString(16)}).`);
+          EOF
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Linux Tauri system deps
         if: matrix.platform == 'ubuntu-22.04'
@@ -37,7 +81,7 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          # TAURI_SIGNING_PRIVATE_KEY is inherited from GITHUB_ENV (validated & BOM-stripped above)
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: v__VERSION__
