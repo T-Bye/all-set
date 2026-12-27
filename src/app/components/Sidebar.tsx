@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
 import {
-  Bookmark,
-  CalendarDays,
+  Broadcast,
+  CalendarDots,
+  CheckSquare,
   Command,
-  FileText,
-  Flame,
-  ListTodo,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Rss,
-  Settings,
-  Sparkles,
-} from "lucide-react";
+  Fire,
+  GearSix,
+  Notebook,
+  SidebarSimple,
+  Star,
+  Sun,
+  type Icon as PhosphorIcon,
+} from "@phosphor-icons/react";
 import type { NavTab } from "@shared/types/workspace";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { I18nKey } from "@shared/i18n";
@@ -21,13 +21,16 @@ interface SidebarProps {
   onSelectTab: (tab: NavTab) => void;
   store: WorkspaceStore;
   onOpenLauncher: () => void;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
+  hasUpdate?: boolean;
 }
 
 interface NavGroup {
   id: string;
   labelZh: string;
   labelEn: string;
-  items: { id: NavTab; labelKey: I18nKey; icon: typeof Sparkles }[];
+  items: { id: NavTab; labelKey: I18nKey; icon: PhosphorIcon }[];
 }
 
 const NAV_GROUPS: NavGroup[] = [
@@ -36,10 +39,10 @@ const NAV_GROUPS: NavGroup[] = [
     labelZh: "规划",
     labelEn: "FOCUS",
     items: [
-      { id: "today", labelKey: "navToday", icon: Sparkles },
-      { id: "calendar", labelKey: "navCalendar", icon: CalendarDays },
-      { id: "tasks", labelKey: "navTasks", icon: ListTodo },
-      { id: "habits", labelKey: "navHabits", icon: Flame },
+      { id: "today", labelKey: "navToday", icon: Sun },
+      { id: "calendar", labelKey: "navCalendar", icon: CalendarDots },
+      { id: "tasks", labelKey: "navTasks", icon: CheckSquare },
+      { id: "habits", labelKey: "navHabits", icon: Fire },
     ],
   },
   {
@@ -47,9 +50,9 @@ const NAV_GROUPS: NavGroup[] = [
     labelZh: "资料",
     labelEn: "LIBRARY",
     items: [
-      { id: "notes", labelKey: "navNotes", icon: FileText },
-      { id: "rss", labelKey: "navRss", icon: Rss },
-      { id: "vault", labelKey: "navVault", icon: Bookmark },
+      { id: "notes", labelKey: "navNotes", icon: Notebook },
+      { id: "rss", labelKey: "navRss", icon: Broadcast },
+      { id: "vault", labelKey: "navVault", icon: Star },
     ],
   },
 ];
@@ -61,11 +64,15 @@ export function Sidebar({
   onSelectTab,
   store,
   onOpenLauncher,
+  mobileOpen = false,
+  onCloseMobile,
+  hasUpdate = false,
 }: SidebarProps) {
   const { workspace, locale, t } = store;
   const isZh = locale === "zh-CN";
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
+      if (typeof window !== "undefined" && window.innerWidth < 1180) return true;
       return localStorage.getItem(COLLAPSE_KEY) === "1";
     } catch {
       return false;
@@ -73,12 +80,39 @@ export function Sidebar({
   });
 
   useEffect(() => {
-    try {
-      localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0");
-    } catch {
-      // ignore storage errors
-    }
-  }, [collapsed]);
+    const onResize = () => {
+      if (window.innerWidth < 1180) setCollapsed(true);
+      else {
+        try {
+          setCollapsed(localStorage.getItem(COLLAPSE_KEY) === "1");
+        } catch {
+          setCollapsed(false);
+        }
+      }
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleSelect = (tab: NavTab) => {
+    onSelectTab(tab);
+    onCloseMobile?.();
+  };
+
+  // On mobile drawer overlay, always render full labels (never icon-only)
+  const effectiveCollapsed = mobileOpen ? false : collapsed;
 
   const openTasksCount = workspace.tasks.filter((item) => !item.completed).length;
   const unreadRssCount = (workspace.rssFeeds ?? []).reduce(
@@ -95,7 +129,7 @@ export function Sidebar({
   const renderNavBtn = (
     id: NavTab,
     labelKey: I18nKey,
-    Icon: typeof Sparkles
+    Icon: PhosphorIcon
   ) => {
     const active = activeTab === id;
     const badge = badgeFor(id);
@@ -106,8 +140,8 @@ export function Sidebar({
         key={id}
         type="button"
         data-testid={`nav-${id}`}
-        title={collapsed ? label : undefined}
-        onClick={() => onSelectTab(id)}
+        title={effectiveCollapsed ? label : undefined}
+        onClick={() => handleSelect(id)}
         style={
           active
             ? {
@@ -117,7 +151,7 @@ export function Sidebar({
             : { color: "var(--as-ink-secondary)" }
         }
         className={`group relative flex w-full items-center rounded-[10px] text-[13.5px] transition ${
-          collapsed
+          effectiveCollapsed
             ? "justify-center px-0 py-2"
             : "justify-between gap-2 px-2.5 py-[7px]"
         } ${
@@ -128,15 +162,16 @@ export function Sidebar({
       >
         <span className="flex min-w-0 items-center gap-2.5">
           <Icon
-            className="h-[16px] w-[16px] shrink-0 transition-colors"
-            strokeWidth={active ? 2 : 1.65}
+            size={18}
+            weight={active ? "fill" : "duotone"}
+            className="shrink-0 transition-colors"
             style={{
               color: active ? "var(--as-accent)" : "var(--as-ink-muted)",
             }}
           />
-          {!collapsed && <span className="truncate">{label}</span>}
+          {!effectiveCollapsed && <span className="truncate">{label}</span>}
         </span>
-        {!collapsed && badge !== null && (
+        {!effectiveCollapsed && badge !== null && (
           <span
             className="tabular-nums text-[11px] font-medium"
             style={{ color: "var(--as-ink-muted)" }}
@@ -144,7 +179,7 @@ export function Sidebar({
             {badge}
           </span>
         )}
-        {collapsed && badge !== null && (
+        {effectiveCollapsed && badge !== null && (
           <span
             className="absolute top-1.5 right-2 h-1.5 w-1.5 rounded-full"
             style={{ backgroundColor: "var(--as-accent)" }}
@@ -154,73 +189,56 @@ export function Sidebar({
     );
   };
 
-  return (
+  const sidebarContent = (
     <aside
-      className={`as-sidebar flex shrink-0 flex-col border-r py-3.5 transition-[width] duration-200 ease-out select-none ${
-        collapsed ? "w-[60px] px-2" : "w-[212px] px-3"
+      className={`as-sidebar flex h-full shrink-0 flex-col border-r py-3.5 transition-[width] duration-200 ease-out select-none ${
+        effectiveCollapsed ? "w-[60px] px-2" : "w-[212px] px-3"
       }`}
     >
-      {/* Brand + Quick Search */}
+      {/* Brand + Quick Search (draggable top strip in frameless desktop window) */}
       <div
+        data-tauri-drag-region
         className={`mb-4 flex items-center ${
-          collapsed ? "justify-center" : "justify-between gap-2 px-1"
+          effectiveCollapsed ? "justify-center" : "justify-between gap-2 px-1"
         }`}
       >
         <button
           type="button"
-          onClick={() => (collapsed ? setCollapsed(false) : onSelectTab("today"))}
-          title={collapsed ? (isZh ? "展开侧边栏" : "Expand sidebar") : "All Set"}
+          onClick={() => (effectiveCollapsed ? toggleCollapsed() : handleSelect("today"))}
+          title={effectiveCollapsed ? (isZh ? "展开侧边栏" : "Expand sidebar") : "All Set"}
           className="flex items-center gap-2"
         >
-          <div
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px]"
-            style={{
-              background:
-                "linear-gradient(145deg, var(--as-accent) 0%, var(--as-accent-hover) 100%)",
-              boxShadow: "0 1px 3px rgba(0, 0, 0, 0.14)",
-            }}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="h-3.5 w-3.5"
-              style={{ color: "var(--as-accent-fg)" }}
-              fill="none"
-            >
-              <rect
-                x="3.5"
-                y="4.5"
-                width="17"
-                height="16"
-                rx="4"
-                stroke="currentColor"
-                strokeWidth="2"
-              />
-              <path
-                d="M8.5 14.5l2.2 2.2 4.8-4.8"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </div>
-          {!collapsed && (
+          <img
+            src="/app-icon.png"
+            alt="All Set"
+            className="h-6 w-6 shrink-0 rounded-[7px] object-cover shadow-xs"
+          />
+          {!effectiveCollapsed && (
             <h1 className="text-[14px] font-semibold tracking-[-0.02em]">
               All Set
             </h1>
           )}
         </button>
 
-        {!collapsed && (
+        {!effectiveCollapsed && (
           <button
             type="button"
             data-testid="sidebar-launcher-btn"
-            onClick={onOpenLauncher}
+            onClick={() => {
+              onCloseMobile?.();
+              onOpenLauncher();
+            }}
             title={t("launcherTitle")}
             className="as-icon-btn flex items-center gap-0.5 rounded-md px-1.5 py-1 text-[11px] font-medium"
           >
-            <Command className="h-3 w-3" strokeWidth={1.75} />
-            <span>K</span>
+            {/Mac|iPhone|iPad/i.test(navigator.platform) ? (
+              <>
+                <Command className="h-3 w-3" weight="bold" />
+                <span>K</span>
+              </>
+            ) : (
+              <span>Ctrl K</span>
+            )}
           </button>
         )}
       </div>
@@ -229,7 +247,7 @@ export function Sidebar({
       <nav className="flex-1 space-y-4">
         {NAV_GROUPS.map((group, gIdx) => (
           <div key={group.id}>
-            {!collapsed ? (
+            {!effectiveCollapsed ? (
               <div
                 className="mb-1.5 px-2.5 text-[10.5px] font-semibold tracking-[0.06em] uppercase"
                 style={{ color: "var(--as-ink-muted)" }}
@@ -256,7 +274,7 @@ export function Sidebar({
       {/* Compact Single-Row Utility Footer */}
       <div
         className={`mt-3 border-t pt-2.5 ${
-          collapsed
+          effectiveCollapsed
             ? "flex flex-col items-center gap-1"
             : "flex items-center justify-between gap-1"
         }`}
@@ -266,7 +284,7 @@ export function Sidebar({
           type="button"
           data-testid="nav-settings"
           title={t("navSettings")}
-          onClick={() => onSelectTab("settings")}
+          onClick={() => handleSelect("settings")}
           style={
             activeTab === "settings"
               ? {
@@ -276,14 +294,15 @@ export function Sidebar({
               : { color: "var(--as-ink-secondary)" }
           }
           className={`flex items-center rounded-[9px] text-[13px] transition hover:bg-[var(--as-nav-hover-bg)] hover:text-[var(--as-ink)] ${
-            collapsed
+            effectiveCollapsed
               ? "h-8 w-8 justify-center"
               : "flex-1 gap-2 px-2.5 py-1.5 font-medium"
           }`}
         >
-          <Settings
-            className="h-[15px] w-[15px] shrink-0"
-            strokeWidth={activeTab === "settings" ? 2 : 1.65}
+          <GearSix
+            size={17}
+            weight={activeTab === "settings" ? "fill" : "duotone"}
+            className="shrink-0"
             style={{
               color:
                 activeTab === "settings"
@@ -291,31 +310,54 @@ export function Sidebar({
                   : "var(--as-ink-muted)",
             }}
           />
-          {!collapsed && <span className="truncate">{t("navSettings")}</span>}
-        </button>
-
-        <button
-          type="button"
-          data-testid="sidebar-collapse-btn"
-          onClick={() => setCollapsed((v) => !v)}
-          title={
-            collapsed
-              ? isZh
-                ? "展开侧边栏"
-                : "Expand sidebar"
-              : isZh
-                ? "收起侧边栏"
-                : "Collapse sidebar"
-          }
-          className="as-icon-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px]"
-        >
-          {collapsed ? (
-            <PanelLeftOpen className="h-[15px] w-[15px]" strokeWidth={1.65} />
-          ) : (
-            <PanelLeftClose className="h-[15px] w-[15px]" strokeWidth={1.65} />
+          {!effectiveCollapsed && <span className="truncate">{t("navSettings")}</span>}
+          {hasUpdate && (
+            <span
+              className="ml-auto h-2 w-2 shrink-0 rounded-full"
+              style={{ backgroundColor: "var(--as-accent)" }}
+            />
           )}
         </button>
+
+        {!mobileOpen && (
+          <button
+            type="button"
+            data-testid="sidebar-collapse-btn"
+            onClick={toggleCollapsed}
+            title={
+              collapsed
+                ? isZh
+                  ? "展开侧边栏"
+                  : "Expand sidebar"
+                : isZh
+                  ? "收起侧边栏"
+                  : "Collapse sidebar"
+            }
+            className="as-icon-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px]"
+          >
+            <SidebarSimple
+              className="h-[16px] w-[16px]"
+              weight={collapsed ? "regular" : "duotone"}
+            />
+          </button>
+        )}
       </div>
     </aside>
+  );
+
+  return (
+    <>
+      <div className="hidden h-full shrink-0 sm:flex">{sidebarContent}</div>
+      {mobileOpen && (
+        <div
+          onClick={onCloseMobile}
+          className="fixed inset-0 z-50 flex bg-black/45 backdrop-blur-[1px] sm:hidden"
+        >
+          <div onClick={(e) => e.stopPropagation()} className="h-full shadow-2xl">
+            {sidebarContent}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

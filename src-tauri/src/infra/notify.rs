@@ -3,11 +3,22 @@ use std::process::Command;
 use std::thread;
 
 pub fn escape_xml(raw: &str) -> String {
-    raw.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&apos;")
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        let cp = ch as u32;
+        if !(cp == 0x09 || cp == 0x0A || cp == 0x0D || cp >= 0x20) {
+            continue;
+        }
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
+        }
+    }
+    out
 }
 
 /// Build the Windows WinRT Toast Notification PowerShell script (safe XML-escaped).

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, CaretDown } from "@phosphor-icons/react";
 
 export interface SelectOption<T extends string = string> {
   value: T;
@@ -78,11 +78,11 @@ export function SelectMenu<T extends string = string>({
           )}
           <span className="truncate">{current?.label ?? value}</span>
         </span>
-        <ChevronDown
+        <CaretDown
           className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
             open ? "rotate-180" : ""
           }`}
-          strokeWidth={1.8}
+          weight="bold"
           style={{ color: "var(--as-ink-muted)" }}
         />
       </button>
@@ -136,7 +136,7 @@ export function SelectMenu<T extends string = string>({
                   {selected && (
                     <Check
                       className="h-3.5 w-3.5 shrink-0"
-                      strokeWidth={2.2}
+                      weight="bold"
                       style={{ color: "var(--as-accent)" }}
                     />
                   )}

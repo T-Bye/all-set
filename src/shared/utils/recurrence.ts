@@ -1,5 +1,13 @@
-import type { CalendarEvent, Locale, RepeatRule } from "@shared/types/workspace";
-import { addDaysISO, formatDateISO, parseDateISO } from "./date";
+import type { CalendarEvent, Locale, RepeatRule, TaskItem } from "@shared/types/workspace";
+import {
+  addDaysISO,
+  civilFromDays,
+  daysFromCivil,
+  daysInMonth,
+  epochDayToDow,
+  epochDayToISO,
+  isoToEpochDay,
+} from "./date";
 
 export const REPEAT_OPTIONS: RepeatRule[] = [
   "none",
@@ -31,59 +39,105 @@ export function formatRepeatLabel(
 export function eventOccursOnDate(ev: CalendarEvent, dateISO: string): boolean {
   if (ev.date === dateISO) return true;
   const rule = ev.repeat ?? "none";
-  if (rule === "none") return false;
-  if (dateISO < ev.date) return false;
-
-  const base = parseDateISO(ev.date);
-  const target = parseDateISO(dateISO);
-
+  if (rule === "none" || dateISO < ev.date) return false;
   if (rule === "daily") return true;
+
+  const targetZ = isoToEpochDay(dateISO);
   if (rule === "weekdays") {
-    const dow = target.getDay();
+    const dow = epochDayToDow(targetZ);
     return dow >= 1 && dow <= 5;
   }
   if (rule === "weekly") {
-    return target.getDay() === base.getDay();
+    return (targetZ - isoToEpochDay(ev.date)) % 7 === 0;
   }
   if (rule === "monthly") {
-    const baseDay = base.getDate();
-    const lastDayOfTargetMonth = new Date(
-      target.getFullYear(),
-      target.getMonth() + 1,
-      0
-    ).getDate();
-    const expectedDay = Math.min(baseDay, lastDayOfTargetMonth);
-    return target.getDate() === expectedDay;
+    const baseDay = Number(ev.date.slice(8, 10));
+    const [ty, tm, td] = civilFromDays(targetZ);
+    const expectedDay = Math.min(baseDay, daysInMonth(ty, tm));
+    return td === expectedDay;
   }
   return false;
 }
 
 export interface ExpandedCalendarEvent extends CalendarEvent {
-  /** Original master event id (equals id for non-expanded or anchor date) */
   sourceEventId: string;
-  /** True when this occurrence is dynamically projected from a repeat rule */
   isRecurringInstance: boolean;
 }
 
-/** Expand recurring events across a specific list of YYYY-MM-DD dates. */
+interface ParsedTargetDate {
+  iso: string;
+  z: number;
+  dow: number;
+  day: number;
+  monthMaxDay: number;
+  list: ExpandedCalendarEvent[];
+}
+
+/**
+ * O(E + R*D) recurrence expansion:
+ * - Non-recurring events insert directly in O(1) via Map lookup (zero Date objects).
+ * - Recurring events test pre-parsed integer dates (zero Date allocations).
+ */
 export function expandEventsForDates(
   events: CalendarEvent[],
   dateISOs: string[]
 ): Map<string, ExpandedCalendarEvent[]> {
   const map = new Map<string, ExpandedCalendarEvent[]>();
-  for (const iso of dateISOs) {
-    map.set(iso, []);
+  const targets: ParsedTargetDate[] = [];
+
+  for (let i = 0; i < dateISOs.length; i++) {
+    const iso = dateISOs[i];
+    if (map.has(iso)) continue;
+    const list: ExpandedCalendarEvent[] = [];
+    map.set(iso, list);
+    const z = isoToEpochDay(iso);
+    const [y, m, d] = civilFromDays(z);
+    targets.push({
+      iso,
+      z,
+      dow: epochDayToDow(z),
+      day: d,
+      monthMaxDay: daysInMonth(y, m),
+      list,
+    });
   }
 
-  for (const ev of events) {
-    for (const iso of dateISOs) {
-      if (eventOccursOnDate(ev, iso)) {
-        const list = map.get(iso)!;
-        const isInstance = iso !== ev.date;
-        list.push({
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i];
+    const rule = ev.repeat ?? "none";
+
+    if (rule === "none") {
+      const bucket = map.get(ev.date);
+      if (bucket) {
+        bucket.push({
           ...ev,
-          id: isInstance ? `${ev.id}__${iso}` : ev.id,
-          date: iso,
+          sourceEventId: ev.id,
+          isRecurringInstance: false,
+        });
+      }
+      continue;
+    }
+
+    const baseZ = isoToEpochDay(ev.date);
+    const baseDow = epochDayToDow(baseZ);
+    const baseDay = Number(ev.date.slice(8, 10));
+
+    for (let j = 0; j < targets.length; j++) {
+      const t = targets[j];
+      if (t.z < baseZ) continue;
+      let match = t.z === baseZ;
+      if (!match) {
+        if (rule === "daily") match = true;
+        else if (rule === "weekdays") match = t.dow >= 1 && t.dow <= 5;
+        else if (rule === "weekly") match = t.dow === baseDow;
+        else if (rule === "monthly") match = t.day === Math.min(baseDay, t.monthMaxDay);
+      }
+      if (match) {
+        const isInstance = t.z !== baseZ;
+        t.list.push({
+          ...ev,
+          id: isInstance ? `${ev.id}__${t.iso}` : ev.id,
+          date: t.iso,
           sourceEventId: ev.id,
           isRecurringInstance: isInstance,
         });
@@ -91,8 +145,11 @@ export function expandEventsForDates(
     }
   }
 
-  for (const [, list] of map) {
-    list.sort((a, b) => a.startTime.localeCompare(b.startTime));
+  for (let i = 0; i < targets.length; i++) {
+    const list = targets[i].list;
+    if (list.length > 1) {
+      list.sort((a, b) => (a.startTime < b.startTime ? -1 : a.startTime > b.startTime ? 1 : 0));
+    }
   }
 
   return map;
@@ -106,21 +163,35 @@ export function computeNextRepeatDate(
   if (rule === "daily") return addDaysISO(currentISO, 1);
   if (rule === "weekly") return addDaysISO(currentISO, 7);
   if (rule === "weekdays") {
-    let next = addDaysISO(currentISO, 1);
-    let dt = parseDateISO(next);
-    while (dt.getDay() === 0 || dt.getDay() === 6) {
-      next = addDaysISO(next, 1);
-      dt = parseDateISO(next);
+    let z = isoToEpochDay(currentISO) + 1;
+    let dow = epochDayToDow(z);
+    while (dow === 0 || dow === 6) {
+      z++;
+      dow = epochDayToDow(z);
     }
-    return next;
+    return epochDayToISO(z);
   }
   if (rule === "monthly") {
-    const base = parseDateISO(currentISO);
-    const nextYear = base.getFullYear() + (base.getMonth() === 11 ? 1 : 0);
-    const nextMonth = (base.getMonth() + 1) % 12;
-    const lastDay = new Date(nextYear, nextMonth + 1, 0).getDate();
-    const clampedDay = Math.min(base.getDate(), lastDay);
-    return formatDateISO(new Date(nextYear, nextMonth, clampedDay));
+    const [y, m, d] = civilFromDays(isoToEpochDay(currentISO));
+    const nextYear = m === 12 ? y + 1 : y;
+    const nextMonth = m === 12 ? 1 : m + 1;
+    const clampedDay = Math.min(d, daysInMonth(nextYear, nextMonth));
+    return epochDayToISO(daysFromCivil(nextYear, nextMonth, clampedDay));
   }
   return currentISO;
+}
+
+/** Tasks belonging to Today: overdue, due today, or undated (strictly excluding future-dated tasks). */
+export function selectTodayTasks(tasks: TaskItem[], todayISO: string): TaskItem[] {
+  return tasks.filter((t) => !t.dueDate || t.dueDate <= todayISO);
+}
+
+/** Open tasks that are NOT yet linked to any calendar event (prevents duplicate scheduling). */
+export function selectUnscheduledTasks(tasks: TaskItem[], events: CalendarEvent[]): TaskItem[] {
+  const linked = new Set<string>();
+  for (let i = 0; i < events.length; i++) {
+    const ids = events[i].linkedTaskIds;
+    for (let j = 0; j < ids.length; j++) linked.add(ids[j]);
+  }
+  return tasks.filter((t) => !t.completed && !linked.has(t.id));
 }

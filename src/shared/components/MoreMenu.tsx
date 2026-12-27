@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { MoreHorizontal, type LucideIcon } from "lucide-react";
+import { DotsThree, type Icon as PhosphorIcon } from "@phosphor-icons/react";
 
 export interface MoreMenuItem {
   id: string;
   label: string;
-  icon?: LucideIcon;
+  icon?: PhosphorIcon;
   danger?: boolean;
   onClick: () => void;
 }
@@ -58,7 +58,7 @@ export function MoreMenu({
           backgroundColor: open ? "var(--as-nav-active-bg)" : "transparent",
         }}
       >
-        <MoreHorizontal className="h-4 w-4" strokeWidth={1.8} />
+        <DotsThree className="h-4 w-4" weight="bold" />
       </button>
 
       {open && (
@@ -91,7 +91,7 @@ export function MoreMenu({
                 }
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium whitespace-nowrap transition hover:bg-[var(--as-nav-hover-bg)] hover:text-[var(--as-ink)]"
               >
-                {Icon && <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />}
+                {Icon && <Icon className="h-3.5 w-3.5 shrink-0" weight="regular" />}
                 <span>{item.label}</span>
               </button>
             );

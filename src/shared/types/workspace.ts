@@ -27,13 +27,7 @@ export type NavTab =
   | "settings";
 
 export type Locale = "zh-CN" | "en-US";
-export const VALID_COLOR_PALETTES = [
-  "crimson",
-  "porcelain",
-  "graphite",
-  "oriental",
-  "everforest",
-] as const;
+export const VALID_COLOR_PALETTES = ["crimson"] as const;
 
 export type ColorPalette = (typeof VALID_COLOR_PALETTES)[number];
 

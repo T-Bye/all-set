@@ -2,6 +2,7 @@ use crate::domain::{
     AppInfo, ClippedWebPage, FetchedRssResult, StorageStatus, WorkspaceSnapshot,
 };
 use crate::error::AppError;
+use crate::infra::brain::{BrainBriefing, BrainSearchHit};
 use crate::infra::extensions::{
     call_mcp_tool as run_mcp_tool_call, discover_plugins, probe_mcp_server,
     run_cli_skill_command, scaffold_plugin_template, DiscoveredPlugin, ExtensionDiscoveryResult,
@@ -194,4 +195,74 @@ pub async fn check_app_update() -> Result<AppUpdateInfo, AppError> {
 #[tauri::command]
 pub fn send_native_notification(title: String, body: String) -> Result<(), AppError> {
     send_os_notification(&title, &body)
+}
+
+#[tauri::command]
+pub fn search_brain(
+    state: State<'_, AppState>,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<BrainSearchHit>, AppError> {
+    let snap = state
+        .snapshot
+        .lock()
+        .map_err(|e| AppError::state_lock(e.to_string()))?
+        .clone()
+        .unwrap_or_default();
+    state.repository.search_brain(&snap, &query, limit.unwrap_or(10))
+}
+
+#[tauri::command]
+pub fn get_meeting_briefing(
+    state: State<'_, AppState>,
+    query: String,
+    today_iso: String,
+) -> Result<BrainBriefing, AppError> {
+    let snap = state
+        .snapshot
+        .lock()
+        .map_err(|e| AppError::state_lock(e.to_string()))?
+        .clone()
+        .unwrap_or_default();
+    state.repository.build_briefing(&snap, &query, &today_iso)
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalMcpServerInfo {
+    pub executable_path: String,
+    pub data_dir: String,
+    pub config_json: String,
+    pub tools: Vec<String>,
+}
+
+#[tauri::command]
+pub fn get_mcp_server_config(state: State<'_, AppState>) -> LocalMcpServerInfo {
+    let exe = std::env::current_exe()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_else(|_| "all-set".to_string());
+    let data_dir = state.repository.data_dir().to_string_lossy().to_string();
+    let cfg = serde_json::json!({
+        "mcpServers": {
+            "all-set": {
+                "command": exe,
+                "args": ["--mcp", "--data-dir", data_dir]
+            }
+        }
+    });
+    LocalMcpServerInfo {
+        executable_path: exe,
+        data_dir,
+        config_json: serde_json::to_string_pretty(&cfg).unwrap_or_default(),
+        tools: vec![
+            "allset_get_today".into(),
+            "allset_search_memory".into(),
+            "allset_meeting_briefing".into(),
+            "allset_get_note".into(),
+            "allset_create_task".into(),
+            "allset_complete_task".into(),
+            "allset_schedule_event".into(),
+            "allset_put_note".into(),
+        ],
+    }
 }

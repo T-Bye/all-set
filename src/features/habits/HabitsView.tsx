@@ -1,30 +1,15 @@
 import { useState } from "react";
-import { Award, Check, Flame, Pencil, Plus, Trash2, TrendingUp, X } from "lucide-react";
+import { Check, Fire, PencilSimple, Plus, Trash, TrendUp, Trophy, X } from "@phosphor-icons/react";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { HabitColor, HabitItem } from "@shared/types/workspace";
-import {
-  computeStreak,
-  formatShortLabel,
-  getLastNDates,
-  getTodayISO,
-} from "@shared/utils/date";
-
-interface HabitsViewProps {
-  store: WorkspaceStore;
-}
+import { computeStreak, formatShortLabel, getLastNDates, getTodayISO } from "@shared/utils/date";
 
 const COLOR_SWATCH: Record<HabitColor, string> = {
-  indigo: "var(--as-accent)",
-  emerald: "var(--as-sage)",
-  amber: "var(--as-ochre)",
-  rose: "var(--as-warm)",
-  teal: "#2ea89c",
-  sky: "#4f8ef7",
-  violet: "#9b72e6",
-  coral: "#e07a5f",
+  indigo: "var(--as-accent)", emerald: "var(--as-sage)", amber: "var(--as-ochre)", rose: "var(--as-warm)",
+  teal: "#2ea89c", sky: "#4f8ef7", violet: "#9b72e6", coral: "#e07a5f",
 };
 
-export function HabitsView({ store }: HabitsViewProps) {
+export function HabitsView({ store }: { store: WorkspaceStore }) {
   const { workspace, locale, t } = store;
   const isZh = locale === "zh-CN";
   const today = getTodayISO();
@@ -33,282 +18,114 @@ export function HabitsView({ store }: HabitsViewProps) {
   const [name, setName] = useState("");
   const [editingHabitId, setEditingHabitId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
-  const [hoveredCell, setHoveredCell] = useState<{
-    habitId: string;
-    iso: string;
-  } | null>(null);
+  const [hoveredCell, setHoveredCell] = useState<{ habitId: string; iso: string } | null>(null);
 
-  const doneToday = workspace.habits.filter((h) =>
-    h.completedDates.includes(today)
-  ).length;
-  const rate =
-    workspace.habits.length > 0
-      ? Math.round((doneToday / workspace.habits.length) * 100)
-      : 0;
-  const maxStreak = workspace.habits.reduce(
-    (max, h) => Math.max(max, computeStreak(h.completedDates, today).current),
-    0
-  );
-  const totalCheckins = workspace.habits.reduce(
-    (sum, h) => sum + h.completedDates.length,
-    0
-  );
+  const doneToday = workspace.habits.filter((h) => h.completedDates.includes(today)).length;
+  const rate = workspace.habits.length ? Math.round((doneToday / workspace.habits.length) * 100) : 0;
+  const maxStreak = workspace.habits.reduce((m, h) => Math.max(m, computeStreak(h.completedDates, today).current), 0);
+  const totalCheckins = workspace.habits.reduce((s, h) => s + h.completedDates.length, 0);
 
-  const handleAdd = () => {
-    if (!name.trim()) return;
-    store.addHabit(name.trim());
-    setName("");
-  };
-
-  const startEdit = (habit: HabitItem) => {
-    setEditingHabitId(habit.id);
-    setEditName(habit.name);
-  };
-
-  const cancelEdit = () => {
-    setEditingHabitId(null);
-    setEditName("");
-  };
-
+  const handleAdd = () => { if (!name.trim()) return; store.addHabit(name.trim()); setName(""); };
+  const startEdit = (habit: HabitItem) => { setEditingHabitId(habit.id); setEditName(habit.name); };
   const saveEdit = (habitId: string) => {
     const trimmed = editName.trim();
     if (!trimmed) return;
-    store.replaceWorkspace({
-      ...workspace,
-      habits: workspace.habits.map((h) =>
-        h.id === habitId
-          ? { ...h, name: trimmed, updatedAt: Date.now() }
-          : h
-      ),
-    });
+    store.replaceWorkspace({ ...workspace, habits: workspace.habits.map((h) => (h.id === habitId ? { ...h, name: trimmed, updatedAt: Date.now() } : h)) });
     setEditingHabitId(null);
   };
 
   return (
     <div className="space-y-5">
-      {/* 紧凑单行概览 + 新建习惯栏 */}
       <div className="as-card flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-3.5">
         <div className="flex flex-wrap items-center gap-5 text-xs">
           <div className="flex items-center gap-2">
-            <TrendingUp className="h-3.5 w-3.5" style={{ color: "var(--as-accent)" }} />
+            <TrendUp className="h-3.5 w-3.5" weight="bold" style={{ color: "var(--as-accent)" }} />
             <span style={{ color: "var(--as-ink-muted)" }}>{t("habitTodayRate")}</span>
-            <span className="tabular-nums text-sm font-semibold">
-              {rate}%
-            </span>
-            <span className="tabular-nums" style={{ color: "var(--as-ink-muted)" }}>
-              ({doneToday}/{workspace.habits.length})
-            </span>
+            <span className="tabular-nums text-sm font-semibold">{rate}%</span>
+            <span className="tabular-nums" style={{ color: "var(--as-ink-muted)" }}>({doneToday}/{workspace.habits.length})</span>
           </div>
           <span className="h-3.5 w-px" style={{ backgroundColor: "var(--as-hairline)" }} />
           <div className="flex items-center gap-1.5">
-            <Flame className="h-3.5 w-3.5" style={{ color: "var(--as-warm)" }} />
+            <Fire className="h-3.5 w-3.5" weight="fill" style={{ color: "var(--as-warm)" }} />
             <span style={{ color: "var(--as-ink-muted)" }}>{t("habitBestStreak")}</span>
-            <span className="tabular-nums text-sm font-semibold" style={{ color: "var(--as-warm)" }}>
-              {maxStreak} {t("daysUnit")}
-            </span>
+            <span className="tabular-nums text-sm font-semibold" style={{ color: "var(--as-warm)" }}>{maxStreak} {t("daysUnit")}</span>
           </div>
           <span className="h-3.5 w-px" style={{ backgroundColor: "var(--as-hairline)" }} />
           <div className="flex items-center gap-1.5">
-            <Award className="h-3.5 w-3.5" style={{ color: "var(--as-sage)" }} />
+            <Trophy className="h-3.5 w-3.5" weight="duotone" style={{ color: "var(--as-sage)" }} />
             <span style={{ color: "var(--as-ink-muted)" }}>{t("habitTotalCheckins")}</span>
             <span className="tabular-nums text-sm font-semibold">{totalCheckins}</span>
           </div>
         </div>
 
         <div className="flex flex-1 items-center justify-end gap-2">
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleAdd()}
-            placeholder={t("newHabitPlaceholder")}
-            className="as-input min-w-44 flex-1 rounded-xl px-3 py-1.5 text-xs sm:max-w-72"
-          />
-          <button
-            type="button"
-            onClick={handleAdd}
-            className="as-btn-primary flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-medium"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{t("addHabit")}</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleAdd()} placeholder={t("newHabitPlaceholder")} className="as-input min-w-44 flex-1 rounded-xl px-3 py-1.5 text-xs sm:max-w-72" />
+          <button type="button" onClick={handleAdd} className="as-btn-primary flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-medium">
+            <Plus className="h-3.5 w-3.5" /><span>{t("addHabit")}</span>
           </button>
         </div>
       </div>
 
-      {/* 习惯卡片网格 */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {workspace.habits.map((habit) => {
           const checkedToday = habit.completedDates.includes(today);
           const { current, best } = computeStreak(habit.completedDates, today);
           const swatch = COLOR_SWATCH[habit.color] ?? COLOR_SWATCH.indigo;
           const count28 = days28.filter((d) => habit.completedDates.includes(d)).length;
-          const isEditing = editingHabitId === habit.id;
-          const activeHover =
-            hoveredCell && hoveredCell.habitId === habit.id ? hoveredCell : null;
-          const hoveredDone = activeHover
-            ? habit.completedDates.includes(activeHover.iso)
-            : false;
+          const activeHover = hoveredCell?.habitId === habit.id ? hoveredCell : null;
+          const hoveredDone = activeHover ? habit.completedDates.includes(activeHover.iso) : false;
 
           return (
             <div key={habit.id} className="as-card group rounded-2xl p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  {isEditing ? (
+                  {editingHabitId === habit.id ? (
                     <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        autoFocus
-                        data-testid={`habit-edit-input-${habit.id}`}
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") saveEdit(habit.id);
-                          if (e.key === "Escape") cancelEdit();
-                        }}
-                        className="as-input min-w-36 flex-1 rounded-lg px-2.5 py-1 text-sm font-semibold"
-                      />
-                      <button
-                        type="button"
-                        data-testid={`habit-edit-save-${habit.id}`}
-                        onClick={() => saveEdit(habit.id)}
-                        className="as-btn-primary rounded-lg p-1.5"
-                        title={t("save")}
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={cancelEdit}
-                        className="as-icon-btn rounded-lg p-1.5"
-                        title={t("cancel")}
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
+                      <input autoFocus data-testid={`habit-edit-input-${habit.id}`} value={editName} onChange={(e) => setEditName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") saveEdit(habit.id); if (e.key === "Escape") { setEditingHabitId(null); setEditName(""); } }} className="as-input min-w-36 flex-1 rounded-lg px-2.5 py-1 text-sm font-semibold" />
+                      <button type="button" data-testid={`habit-edit-save-${habit.id}`} onClick={() => saveEdit(habit.id)} className="as-btn-primary rounded-lg p-1.5" title={t("save")}><Check className="h-3.5 w-3.5" /></button>
+                      <button type="button" onClick={() => { setEditingHabitId(null); setEditName(""); }} className="as-icon-btn rounded-lg p-1.5" title={t("cancel")}><X className="h-3.5 w-3.5" /></button>
                     </div>
                   ) : (
                     <div className="flex items-center gap-2">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: swatch }}
-                      />
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: swatch }} />
                       <h3 className="truncate text-sm font-semibold">{habit.name}</h3>
-                      <button
-                        type="button"
-                        data-testid={`habit-edit-${habit.id}`}
-                        title={isZh ? "编辑名称" : "Rename habit"}
-                        onClick={() => startEdit(habit)}
-                        className="rounded-md p-1 opacity-0 transition group-hover:opacity-100 hover:bg-[var(--as-surface-subtle)]"
-                        style={{ color: "var(--as-ink-muted)" }}
-                      >
-                        <Pencil className="h-3 w-3" />
-                      </button>
+                      <button type="button" data-testid={`habit-edit-${habit.id}`} title={isZh ? "编辑名称" : "Rename habit"} onClick={() => startEdit(habit)} className="rounded-md p-1 opacity-0 transition group-hover:opacity-100 hover:bg-[var(--as-surface-subtle)]" style={{ color: "var(--as-ink-muted)" }}><PencilSimple className="h-3.5 w-3.5" /></button>
                     </div>
                   )}
-
-                  <div
-                    className="mt-1.5 flex items-center gap-3 text-xs tabular-nums"
-                    style={{ color: "var(--as-ink-muted)" }}
-                  >
-                    <span style={{ color: "var(--as-warm)" }}>
-                      🔥 {t("currentStreak")} {current} {t("daysUnit")}
-                    </span>
-                    <span>
-                      {t("bestRecord")} {best} {t("daysUnit")}
-                    </span>
+                  <div className="mt-1.5 flex items-center gap-3 text-xs tabular-nums" style={{ color: "var(--as-ink-muted)" }}>
+                    <span className="inline-flex items-center gap-1" style={{ color: "var(--as-warm)" }}><Fire className="h-3.5 w-3.5" weight="fill" />{t("currentStreak")} {current} {t("daysUnit")}</span>
+                    <span>{t("bestRecord")} {best} {t("daysUnit")}</span>
                     <span>{count28}/28</span>
                   </div>
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => store.toggleHabitDate(habit.id, today)}
-                    style={
-                      checkedToday
-                        ? { backgroundColor: swatch, color: "#fff" }
-                        : undefined
-                    }
-                    className={`flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
-                      checkedToday ? "" : "as-btn-ghost"
-                    }`}
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                    <span>{checkedToday ? t("checkedIn") : t("checkIn")}</span>
+                  <button type="button" onClick={() => store.toggleHabitDate(habit.id, today)} style={checkedToday ? { backgroundColor: swatch, color: "#fff" } : undefined} className={`flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium transition ${checkedToday ? "" : "as-btn-ghost"}`}>
+                    <Check className="h-3.5 w-3.5" /><span>{checkedToday ? t("checkedIn") : t("checkIn")}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => store.deleteHabit(habit.id)}
-                    className="rounded-lg p-1.5 opacity-60 transition hover:bg-[var(--as-warm-soft)] hover:opacity-100"
-                    style={{ color: "var(--as-warm)" }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <button type="button" onClick={() => store.deleteHabit(habit.id)} className="rounded-lg p-1.5 opacity-60 transition hover:bg-[var(--as-warm-soft)] hover:opacity-100" style={{ color: "var(--as-warm)" }}><Trash className="h-3.5 w-3.5" weight="duotone" /></button>
                 </div>
               </div>
 
               <div className="mt-4">
-                <div
-                  className="mb-2 flex items-center justify-between gap-2 text-[11px]"
-                  style={{ color: "var(--as-ink-muted)" }}
-                >
+                <div className="mb-2 flex items-center justify-between gap-2 text-[11px]" style={{ color: "var(--as-ink-muted)" }}>
                   {activeHover ? (
-                    <span
-                      className="tabular-nums font-medium"
-                      style={{
-                        color: hoveredDone ? swatch : "var(--as-ink-secondary)",
-                      }}
-                    >
-                      {activeHover.iso} ({formatShortLabel(activeHover.iso, locale)}) ·{" "}
-                      {hoveredDone
-                        ? isZh
-                          ? "已打卡（点击取消）"
-                          : "Checked in (click to undo)"
-                        : isZh
-                          ? "未打卡（点击补卡）"
-                          : "Missed (click to check in)"}
+                    <span className="tabular-nums font-medium" style={{ color: hoveredDone ? swatch : "var(--as-ink-secondary)" }}>
+                      {activeHover.iso} ({formatShortLabel(activeHover.iso, locale)}) · {hoveredDone ? (isZh ? "已打卡（点击取消）" : "Checked in (click to undo)") : isZh ? "未打卡（点击补卡）" : "Missed (click to check in)"}
                     </span>
                   ) : (
-                    <span>
-                      {t("last28Days")} ·{" "}
-                      <span className="opacity-75">
-                        {isZh ? "点击任意一天可补卡" : "Click any day to toggle"}
-                      </span>
-                    </span>
+                    <span>{t("last28Days")}</span>
                   )}
-                  <span
-                    className="inline-flex shrink-0 items-center gap-1.5 font-medium"
-                    style={{ color: "var(--as-ink-secondary)" }}
-                  >
-                    <span
-                      className="h-2.5 w-2.5 rounded-[4px]"
-                      style={{
-                        backgroundColor: checkedToday
-                          ? swatch
-                          : `color-mix(in oklab, ${swatch} 12%, transparent)`,
-                        border: checkedToday
-                          ? `1px solid ${swatch}`
-                          : `1.5px dashed color-mix(in oklab, ${swatch} 72%, transparent)`,
-                      }}
-                    />
-                    {t("today")} ({today.slice(5)})
+                  <span className="inline-flex shrink-0 items-center gap-1.5 font-medium" style={{ color: "var(--as-ink-muted)" }}>
+                    <span className="h-2 w-2 rounded-[3px]" style={{ backgroundColor: checkedToday ? swatch : `color-mix(in oklab, ${swatch} 12%, transparent)`, border: checkedToday ? `1px solid ${swatch}` : `1.5px dashed color-mix(in oklab, ${swatch} 72%, transparent)` }} />
+                    {t("today")}
                   </span>
                 </div>
-                <div
-                  className="grid grid-cols-14 gap-1.5"
-                  onMouseLeave={() =>
-                    setHoveredCell((cur) => (cur?.habitId === habit.id ? null : cur))
-                  }
-                >
+                <div className="grid grid-cols-14 gap-1.5" onMouseLeave={() => setHoveredCell((cur) => (cur?.habitId === habit.id ? null : cur))}>
                   {days28.map((iso) => {
                     const active = habit.completedDates.includes(iso);
                     const isTodayCell = iso === today;
-                    const cellTitle = `${iso}${isTodayCell ? ` (${t("today")})` : ""} · ${
-                      active
-                        ? isZh
-                          ? "已打卡，点击取消"
-                          : "Done, click to undo"
-                        : isZh
-                          ? "未打卡，点击补卡"
-                          : "Missed, click to check in"
-                    }`;
+                    const cellTitle = `${iso}${isTodayCell ? ` (${t("today")})` : ""} · ${active ? (isZh ? "已打卡，点击取消" : "Done, click to undo") : isZh ? "未打卡，点击补卡" : "Missed, click to check in"}`;
                     return (
                       <button
                         key={iso}
@@ -321,28 +138,12 @@ export function HabitsView({ store }: HabitsViewProps) {
                         onClick={() => store.toggleHabitDate(habit.id, iso)}
                         className="relative flex aspect-square items-center justify-center rounded-[7px] transition hover:scale-105"
                         style={{
-                          backgroundColor: active
-                            ? swatch
-                            : isTodayCell
-                              ? `color-mix(in oklab, ${swatch} 11%, var(--as-surface-subtle))`
-                              : "var(--as-surface-subtle)",
-                          border: isTodayCell
-                            ? active
-                              ? `1.5px solid ${swatch}`
-                              : `1.5px dashed color-mix(in oklab, ${swatch} 70%, transparent)`
-                            : "1px solid var(--as-hairline)",
-                          boxShadow:
-                            isTodayCell && active
-                              ? `0 0 0 2px color-mix(in oklab, ${swatch} 26%, transparent)`
-                              : undefined,
+                          backgroundColor: active ? swatch : isTodayCell ? `color-mix(in oklab, ${swatch} 11%, var(--as-surface-subtle))` : "var(--as-surface-subtle)",
+                          border: isTodayCell ? (active ? `1.5px solid ${swatch}` : `1.5px dashed color-mix(in oklab, ${swatch} 70%, transparent)`) : "1px solid var(--as-hairline)",
+                          boxShadow: isTodayCell && active ? `0 0 0 2px color-mix(in oklab, ${swatch} 26%, transparent)` : undefined,
                         }}
                       >
-                        {isTodayCell && active && (
-                          <Check
-                            className="h-3 w-3 text-white"
-                            strokeWidth={3}
-                          />
-                        )}
+                        {isTodayCell && active && <Check className="h-3 w-3 text-white" weight="bold" />}
                       </button>
                     );
                   })}

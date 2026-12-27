@@ -15,6 +15,8 @@
         "label": "main",
         "title": "All Set",
         "create": false,
+        "decorations": false,
+        "shadow": true,
         "width": 1240,
         "height": 800,
         "minWidth": 900,
@@ -28,7 +30,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "createUpdaterArtifacts": false,
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -36,5 +38,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDcxNzMzNzAxMEE4OURGODQKUldTRTM0a0tBVGR6Y1RMSWlubFJWTzdnTUU0Z3dnNE1lZ29UUXc5OU1pa0dLb3FKRzZPRWZZbmoK",
+      "endpoints": [
+        "https://github.com/T-Bye/all-set/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

@@ -1,13 +1,13 @@
 import {
+  ArrowSquareOut,
   Bell,
-  CalendarDays,
+  CalendarDots,
   Check,
+  CheckSquare,
   Clock,
-  ExternalLink,
-  Flame,
-  ListTodo,
+  Fire,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 import type { ActiveReminder } from "@shared/reminders/useReminders";
 import type { Locale, NavTab } from "@shared/types/workspace";
 
@@ -39,11 +39,11 @@ export function ReminderToastStack({
       {reminders.map((rem) => {
         const Icon =
           rem.kind === "event"
-            ? CalendarDays
+            ? CalendarDots
             : rem.kind === "task"
-              ? ListTodo
+              ? CheckSquare
               : rem.kind === "habit"
-                ? Flame
+                ? Fire
                 : Bell;
 
         const accentColor =
@@ -73,7 +73,7 @@ export function ReminderToastStack({
                     color: accentColor,
                   }}
                 >
-                  <Icon className="h-4 w-4" strokeWidth={1.9} />
+                  <Icon className="h-4 w-4" weight="duotone" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
@@ -120,7 +120,7 @@ export function ReminderToastStack({
                   onClick={() => onDismiss(rem.id)}
                   className="as-btn-primary inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium"
                 >
-                  <ExternalLink className="h-3 w-3" />
+                  <ArrowSquareOut className="h-3 w-3" weight="bold" />
                   <span>{isZh ? "一键入会" : "Join"}</span>
                 </a>
               )}
@@ -148,7 +148,7 @@ export function ReminderToastStack({
                   }}
                   className="as-btn-primary inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium"
                 >
-                  <Flame className="h-3 w-3" />
+                  <Fire className="h-3 w-3" weight="fill" />
                   <span>{isZh ? "去打卡" : "Check in"}</span>
                 </button>
               )}

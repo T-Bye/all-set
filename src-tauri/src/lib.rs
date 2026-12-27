@@ -96,15 +96,20 @@ fn resolve_writable_app_data_dir(app: &tauri::App) -> PathBuf {
 fn create_main_window_resilient(app: &tauri::App) -> Result<(), String> {
     let win_cfg = app.config().app.windows.first().cloned();
 
+    // Always construct hidden first; show_and_focus_main() reveals only after WebView2 succeeds,
+    // making visible window flicker or "repeated launches" structurally impossible.
     let try_build = |custom_data_dir: Option<PathBuf>| -> Result<(), String> {
         let mut builder = if let Some(cfg) = &win_cfg {
             WebviewWindowBuilder::from_config(app.handle(), cfg).map_err(|e| e.to_string())?
         } else {
             WebviewWindowBuilder::new(app.handle(), "main", WebviewUrl::App("index.html".into()))
                 .title("All Set")
+                .decorations(false)
+                .shadow(true)
                 .inner_size(1240.0, 800.0)
                 .min_inner_size(900.0, 600.0)
         };
+        builder = builder.visible(false);
         if let Some(dir) = custom_data_dir {
             let _ = std::fs::create_dir_all(&dir);
             builder = builder.data_directory(dir);
@@ -112,22 +117,30 @@ fn create_main_window_resilient(app: &tauri::App) -> Result<(), String> {
         builder.build().map(|_| ()).map_err(|e| e.to_string())
     };
 
-    // 1. 首选默认 %LOCALAPPDATA%\com.allset.planner
-    let first_err = match try_build(None) {
-        Ok(()) => return Ok(()),
-        Err(e) => e,
-    };
-    write_diagnostic_log(&format!(
-        "[All Set webview attempt 1 failed] {first_err}"
-    ));
+    // Pre-probe default WebView2 user data dir (%LOCALAPPDATA%\<id>\EBWebView) before creating any window.
+    // Under Low Mandatory Level directories (e.g. dev workspaces), this immediately avoids doomed attempts & 400ms stalls.
+    let default_dir_writable = app
+        .path()
+        .app_local_data_dir()
+        .map(|d| is_dir_writable(&d.join("EBWebView")))
+        .unwrap_or(false);
 
-    // 2. 若遇到 WebView2 瞬态占用（0x800700AA / 托盘刚退出或杀软扫描），短暂等待后重试一次
-    std::thread::sleep(std::time::Duration::from_millis(400));
-    if try_build(None).is_ok() {
-        return Ok(());
+    let mut last_err = String::new();
+    if default_dir_writable {
+        match try_build(None) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                write_diagnostic_log(&format!("[All Set webview attempt 1 failed] {e}"));
+                last_err = e;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(350));
+        if try_build(None).is_ok() {
+            return Ok(());
+        }
     }
 
-    // 3. 尝试隔离的本地 WebView2 缓存目录（兼容目录占用或受限环境）
+    // Fallback to writable isolated WebView2 directory (first-shot path when default %LOCALAPPDATA% is inaccessible)
     let mut fallback_candidates: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
@@ -138,19 +151,12 @@ fn create_main_window_resilient(app: &tauri::App) -> Result<(), String> {
         std::env::temp_dir().join(format!("all-set-webview2-{}", std::process::id())),
     );
 
-    let mut last_err = first_err;
     for dir in fallback_candidates {
         if !is_dir_writable(&dir) {
             continue;
         }
         match try_build(Some(dir.clone())) {
-            Ok(()) => {
-                write_diagnostic_log(&format!(
-                    "[All Set webview recovered via fallback dir] {}",
-                    dir.display()
-                ));
-                return Ok(());
-            }
+            Ok(()) => return Ok(()),
             Err(e) => {
                 write_diagnostic_log(&format!(
                     "[All Set webview fallback {} failed] {e}",
@@ -161,7 +167,11 @@ fn create_main_window_resilient(app: &tauri::App) -> Result<(), String> {
         }
     }
 
-    Err(last_err)
+    Err(if last_err.is_empty() {
+        "No writable WebView2 data directory available".to_string()
+    } else {
+        last_err
+    })
 }
 
 fn show_and_focus_main(app: &tauri::AppHandle) {
@@ -176,8 +186,9 @@ fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let open_item = MenuItem::with_id(app, "open", "打开 All Set", true, None::<&str>)?;
     let quick_item =
         MenuItem::with_id(app, "quick", "快速记录 (Alt+Space)", true, None::<&str>)?;
+    let update_item = MenuItem::with_id(app, "check_update", "检查更新", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open_item, &quick_item, &quit_item])?;
+    let menu = Menu::with_items(app, &[&open_item, &quick_item, &update_item, &quit_item])?;
 
     let mut tray_builder = TrayIconBuilder::with_id("allset-tray")
         .menu(&menu)
@@ -187,6 +198,10 @@ fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             "quick" => {
                 show_and_focus_main(app);
                 let _ = app.emit("allset:quick-capture", ());
+            }
+            "check_update" => {
+                show_and_focus_main(app);
+                let _ = app.emit("allset:open-updates", ());
             }
             "quit" => app.exit(0),
             _ => {}
@@ -218,6 +233,8 @@ pub fn run() {
     }));
 
     let result = tauri::Builder::default()
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_and_focus_main(app);
         }))
@@ -294,7 +311,10 @@ pub fn run() {
             commands::get_local_secrets,
             commands::set_local_secret,
             commands::check_app_update,
-            commands::send_native_notification
+            commands::send_native_notification,
+            commands::search_brain,
+            commands::get_meeting_briefing,
+            commands::get_mcp_server_config
         ])
         .run(tauri::generate_context!());
 

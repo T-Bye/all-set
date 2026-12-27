@@ -1,14 +1,22 @@
 use crate::domain::{StorageStatus, WorkspaceSnapshot, CURRENT_SCHEMA_VERSION};
 use crate::error::AppError;
+use crate::infra::brain::{
+    build_brain_briefing, ensure_brain_schema, reindex_brain, search_brain as run_brain_search,
+    BrainBriefing, BrainSearchHit,
+};
 use rusqlite::{params, Connection};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub trait WorkspaceRepository: Send + Sync {
     fn load(&self) -> Result<Option<WorkspaceSnapshot>, AppError>;
     fn save(&self, snapshot: &WorkspaceSnapshot) -> Result<(), AppError>;
     fn status(&self) -> StorageStatus;
+    fn data_dir(&self) -> &Path;
+    fn search_brain(&self, snapshot: &WorkspaceSnapshot, query: &str, limit: usize) -> Result<Vec<BrainSearchHit>, AppError>;
+    fn build_briefing(&self, snapshot: &WorkspaceSnapshot, query: &str, today_iso: &str) -> Result<BrainBriefing, AppError>;
 }
 
 fn now_millis() -> u64 {
@@ -18,11 +26,15 @@ fn now_millis() -> u64 {
         .unwrap_or(0)
 }
 
-/// 内嵌 SQLite 本地仓储，自动兼容并迁移旧版 JSON 工作区（含升级前自动备份）。
+/// 内嵌 SQLite 本地仓储（持久 WAL 连接 + 读写穿透内存缓存 + 旧版 JSON 自动备份迁移）。
 pub struct SqliteWorkspaceRepository {
     app_data_dir: PathBuf,
     db_path: PathBuf,
     legacy_json_paths: Vec<PathBuf>,
+    conn: Mutex<Option<Connection>>,
+    cache: RwLock<Option<WorkspaceSnapshot>>,
+    cached_device_id: RwLock<Option<String>>,
+    cached_backup_count: RwLock<Option<usize>>,
 }
 
 impl SqliteWorkspaceRepository {
@@ -35,6 +47,10 @@ impl SqliteWorkspaceRepository {
                 app_data_dir.join("workspace.v1.json"),
             ],
             app_data_dir,
+            conn: Mutex::new(None),
+            cache: RwLock::new(None),
+            cached_device_id: RwLock::new(None),
+            cached_backup_count: RwLock::new(None),
         }
     }
 
@@ -42,32 +58,63 @@ impl SqliteWorkspaceRepository {
         self.app_data_dir.join("backups")
     }
 
-    fn open_conn(&self) -> Result<Connection, AppError> {
-        fs::create_dir_all(&self.app_data_dir)
-            .map_err(|e| AppError::storage(format!("创建应用数据目录失败: {e}")))?;
-        let conn = Connection::open(&self.db_path)
-            .map_err(|e| AppError::storage(format!("打开 SQLite 数据库失败: {e}")))?;
-        conn.execute_batch(
-            "
-            PRAGMA journal_mode = WAL;
-            PRAGMA synchronous = NORMAL;
-            CREATE TABLE IF NOT EXISTS workspace_store (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
-                schema_version INTEGER NOT NULL,
-                device_id TEXT NOT NULL,
-                updated_at INTEGER NOT NULL,
-                payload_json TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS sync_log (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                channel TEXT NOT NULL,
-                synced_at INTEGER NOT NULL,
-                summary TEXT NOT NULL
-            );
-            ",
-        )
-        .map_err(|e| AppError::storage(format!("初始化 SQLite 表结构失败: {e}")))?;
-        Ok(conn)
+    fn with_conn<T, F>(&self, f: F) -> Result<T, AppError>
+    where
+        F: FnOnce(&Connection) -> Result<T, AppError>,
+    {
+        let mut guard = self
+            .conn
+            .lock()
+            .map_err(|_| AppError::storage("SQLite 连接锁异常"))?;
+        if guard.is_none() {
+            fs::create_dir_all(&self.app_data_dir)
+                .map_err(|e| AppError::storage(format!("创建应用数据目录失败: {e}")))?;
+            let conn = Connection::open(&self.db_path)
+                .map_err(|e| AppError::storage(format!("打开 SQLite 数据库失败: {e}")))?;
+            conn.execute_batch(
+                "
+                PRAGMA journal_mode = WAL;
+                PRAGMA synchronous = NORMAL;
+                PRAGMA temp_store = MEMORY;
+                PRAGMA cache_size = -16000;
+                CREATE TABLE IF NOT EXISTS workspace_store (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    schema_version INTEGER NOT NULL,
+                    device_id TEXT NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    payload_json TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS sync_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    channel TEXT NOT NULL,
+                    synced_at INTEGER NOT NULL,
+                    summary TEXT NOT NULL
+                );
+                ",
+            )
+            .map_err(|e| AppError::storage(format!("初始化 SQLite 表结构失败: {e}")))?;
+            ensure_brain_schema(&conn)?;
+            *guard = Some(conn);
+        }
+        f(guard.as_ref().unwrap())
+    }
+
+    /// Always reads latest committed row from SQLite (for cross-process WAL visibility with `--mcp`).
+    pub fn load_fresh(&self) -> Result<Option<WorkspaceSnapshot>, AppError> {
+        let existing: Option<String> = self.with_conn(|conn| {
+            let mut stmt = conn
+                .prepare_cached("SELECT payload_json FROM workspace_store WHERE id = 1")
+                .map_err(|e| AppError::storage(format!("查询 SQLite 失败: {e}")))?;
+            Ok(stmt.query_row([], |row| row.get(0)).ok())
+        })?;
+        match existing {
+            Some(raw) => {
+                let parsed: WorkspaceSnapshot = serde_json::from_str(&raw)
+                    .map_err(|e| AppError::storage(format!("反序列化工作区失败: {e}")))?;
+                Ok(Some(parsed))
+            }
+            None => Ok(None),
+        }
     }
 
     fn create_migration_backup(&self, label: &str, raw: &str) -> Result<(), AppError> {
@@ -77,6 +124,9 @@ impl SqliteWorkspaceRepository {
         let name = format!("workspace.{label}.{}.bak.json", now_millis());
         fs::write(dir.join(name), raw)
             .map_err(|e| AppError::storage(format!("写入迁移备份失败: {e}")))?;
+        if let Ok(mut cnt) = self.cached_backup_count.write() {
+            *cnt = None;
+        }
         Ok(())
     }
 
@@ -137,18 +187,28 @@ impl SqliteWorkspaceRepository {
 
 impl WorkspaceRepository for SqliteWorkspaceRepository {
     fn load(&self) -> Result<Option<WorkspaceSnapshot>, AppError> {
-        let conn = self.open_conn()?;
-        let mut stmt = conn
-            .prepare("SELECT payload_json FROM workspace_store WHERE id = 1")
-            .map_err(|e| AppError::storage(format!("查询 SQLite 失败: {e}")))?;
+        if let Ok(guard) = self.cache.read() {
+            if let Some(cached) = guard.as_ref() {
+                return Ok(Some(cached.clone()));
+            }
+        }
 
-        let existing: Option<String> = stmt
-            .query_row([], |row| row.get(0))
-            .ok();
+        let existing: Option<String> = self.with_conn(|conn| {
+            let mut stmt = conn
+                .prepare_cached("SELECT payload_json FROM workspace_store WHERE id = 1")
+                .map_err(|e| AppError::storage(format!("查询 SQLite 失败: {e}")))?;
+            Ok(stmt.query_row([], |row| row.get(0)).ok())
+        })?;
 
         if let Some(raw) = existing {
             let parsed: WorkspaceSnapshot = serde_json::from_str(&raw)
                 .map_err(|e| AppError::storage(format!("反序列化工作区失败: {e}")))?;
+            if let Ok(mut dev) = self.cached_device_id.write() {
+                *dev = parsed.device_id.clone();
+            }
+            if let Ok(mut cache) = self.cache.write() {
+                *cache = Some(parsed.clone());
+            }
             return Ok(Some(parsed));
         }
 
@@ -169,7 +229,6 @@ impl WorkspaceRepository for SqliteWorkspaceRepository {
     }
 
     fn save(&self, snapshot: &WorkspaceSnapshot) -> Result<(), AppError> {
-        let conn = self.open_conn()?;
         let mut normalized = Self::normalize_snapshot(snapshot.clone());
         let ts = now_millis();
         normalized.last_modified_at = Some(ts);
@@ -181,30 +240,61 @@ impl WorkspaceRepository for SqliteWorkspaceRepository {
         let serialized = serde_json::to_string(&normalized)
             .map_err(|e| AppError::storage(format!("序列化工作区失败: {e}")))?;
 
-        conn.execute(
-            "INSERT INTO workspace_store (id, schema_version, device_id, updated_at, payload_json)
-             VALUES (1, ?1, ?2, ?3, ?4)
-             ON CONFLICT(id) DO UPDATE SET
-               schema_version = excluded.schema_version,
-               device_id = excluded.device_id,
-               updated_at = excluded.updated_at,
-               payload_json = excluded.payload_json",
-            params![CURRENT_SCHEMA_VERSION, device_id, ts as i64, serialized],
-        )
-        .map_err(|e| AppError::storage(format!("写入 SQLite 失败: {e}")))?;
+        self.with_conn(|conn| {
+            let mut stmt = conn
+                .prepare_cached(
+                    "INSERT INTO workspace_store (id, schema_version, device_id, updated_at, payload_json)
+                     VALUES (1, ?1, ?2, ?3, ?4)
+                     ON CONFLICT(id) DO UPDATE SET
+                       schema_version = excluded.schema_version,
+                       device_id = excluded.device_id,
+                       updated_at = excluded.updated_at,
+                       payload_json = excluded.payload_json",
+                )
+                .map_err(|e| AppError::storage(format!("准备 SQLite 写入失败: {e}")))?;
+            stmt.execute(params![
+                CURRENT_SCHEMA_VERSION,
+                device_id,
+                ts as i64,
+                serialized
+            ])
+            .map_err(|e| AppError::storage(format!("写入 SQLite 失败: {e}")))?;
+            reindex_brain(conn, &normalized)?;
+            Ok(())
+        })?;
+
+        if let Ok(mut dev) = self.cached_device_id.write() {
+            *dev = Some(device_id);
+        }
+        if let Ok(mut cache) = self.cache.write() {
+            *cache = Some(normalized);
+        }
 
         Ok(())
     }
 
     fn status(&self) -> StorageStatus {
-        let backup_count = fs::read_dir(self.backup_dir())
-            .map(|entries| entries.filter_map(Result::ok).count())
-            .unwrap_or(0);
-        let device_id = self
-            .load()
+        let backup_count = self
+            .cached_backup_count
+            .read()
             .ok()
-            .flatten()
-            .and_then(|s| s.device_id)
+            .and_then(|g| *g)
+            .unwrap_or_else(|| {
+                let count = fs::read_dir(self.backup_dir())
+                    .map(|entries| entries.filter_map(Result::ok).count())
+                    .unwrap_or(0);
+                if let Ok(mut w) = self.cached_backup_count.write() {
+                    *w = Some(count);
+                }
+                count
+            });
+
+        let device_id = self
+            .cached_device_id
+            .read()
+            .ok()
+            .and_then(|g| g.clone())
+            .or_else(|| self.load().ok().flatten().and_then(|s| s.device_id))
             .unwrap_or_else(|| format!("desktop-{}", std::env::consts::OS));
 
         StorageStatus {
@@ -212,6 +302,34 @@ impl WorkspaceRepository for SqliteWorkspaceRepository {
             device_id,
             backup_count,
         }
+    }
+
+    fn data_dir(&self) -> &Path {
+        &self.app_data_dir
+    }
+
+    fn search_brain(&self, snapshot: &WorkspaceSnapshot, query: &str, limit: usize) -> Result<Vec<BrainSearchHit>, AppError> {
+        self.with_conn(|conn| {
+            let count: i64 = conn
+                .query_row("SELECT count(*) FROM brain_fts", [], |r| r.get(0))
+                .unwrap_or(0);
+            if count == 0 && (!snapshot.notes.is_empty() || !snapshot.tasks.is_empty() || !snapshot.events.is_empty()) {
+                reindex_brain(conn, snapshot)?;
+            }
+            run_brain_search(conn, snapshot, query, limit)
+        })
+    }
+
+    fn build_briefing(&self, snapshot: &WorkspaceSnapshot, query: &str, today_iso: &str) -> Result<BrainBriefing, AppError> {
+        self.with_conn(|conn| {
+            let count: i64 = conn
+                .query_row("SELECT count(*) FROM brain_fts", [], |r| r.get(0))
+                .unwrap_or(0);
+            if count == 0 && (!snapshot.notes.is_empty() || !snapshot.tasks.is_empty() || !snapshot.events.is_empty()) {
+                reindex_brain(conn, snapshot)?;
+            }
+            build_brain_briefing(conn, snapshot, query, today_iso)
+        })
     }
 }
 
