@@ -5,6 +5,12 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      only_macos:
+        description: "Build and upload macOS (macos-15) artifacts only"
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   publish-tauri:
@@ -15,12 +21,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-14
+          - platform: macos-15
             args: "--target aarch64-apple-darwin"
           - platform: ubuntu-22.04
             args: ""
           - platform: windows-latest
             args: ""
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.only_macos || matrix.platform == 'macos-15' }}
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
