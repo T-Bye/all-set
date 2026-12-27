@@ -226,3 +226,98 @@ pub async fn check_github_latest_release() -> Result<AppUpdateInfo, AppError> {
         notes: val.get("body").and_then(|v| v.as_str()).unwrap_or("").chars().take(240).collect(),
     })
 }
+
+const MAX_ICAL_BYTES: usize = 5 * 1024 * 1024;
+
+pub fn normalize_ical_url(raw: &str) -> Result<String, AppError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::storage("iCal 订阅地址不能为空"));
+    }
+    let normalized = if trimmed.len() >= 9 && trimmed[..9].eq_ignore_ascii_case("webcal://") {
+        format!("https://{}", &trimmed[9..])
+    } else if trimmed.len() >= 10 && trimmed[..10].eq_ignore_ascii_case("webcals://") {
+        format!("https://{}", &trimmed[10..])
+    } else {
+        trimmed.to_string()
+    };
+
+    let lower = normalized.to_ascii_lowercase();
+    if !lower.starts_with("http://") && !lower.starts_with("https://") {
+        return Err(AppError::storage(
+            "仅支持 http://、https:// 或 webcal:// 协议的日历订阅地址",
+        ));
+    }
+    Ok(normalized)
+}
+
+pub async fn fetch_ical_feed_text(url: &str) -> Result<String, AppError> {
+    let normalized = normalize_ical_url(url)?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .user_agent("All Set/0.3 (+https://allset.app)")
+        .build()
+        .map_err(|e| AppError::storage(format!("HTTP 客户端初始化失败: {e}")))?;
+
+    let mut resp = client
+        .get(&normalized)
+        .header("Accept", "text/calendar, text/plain;q=0.9, */*;q=0.8")
+        .send()
+        .await
+        .map_err(|e| AppError::storage(format!("拉取日历订阅失败: {e}")))?;
+
+    if !resp.status().is_success() {
+        return Err(AppError::storage(format!(
+            "日历订阅服务器返回 HTTP {}",
+            resp.status().as_u16()
+        )));
+    }
+    if let Some(len) = resp.content_length() {
+        if len as usize > MAX_ICAL_BYTES {
+            return Err(AppError::storage("日历订阅文件超过 5MB 上限"));
+        }
+    }
+
+    let mut bytes = Vec::new();
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|e| AppError::storage(format!("读取日历订阅内容失败: {e}")))?
+    {
+        if bytes.len().saturating_add(chunk.len()) > MAX_ICAL_BYTES {
+            return Err(AppError::storage("日历订阅文件超过 5MB 上限"));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+
+    let text = String::from_utf8(bytes)
+        .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
+    if text.trim().is_empty() {
+        return Err(AppError::storage("日历订阅内容为空"));
+    }
+    Ok(text)
+}
+
+#[cfg(test)]
+mod ical_tests {
+    use super::normalize_ical_url;
+
+    #[test]
+    fn normalizes_webcal_and_validates_schemes() {
+        assert_eq!(
+            normalize_ical_url("webcal://calendar.example.com/feed.ics").unwrap(),
+            "https://calendar.example.com/feed.ics"
+        );
+        assert_eq!(
+            normalize_ical_url("WEBCAL://calendar.example.com/a?b=1").unwrap(),
+            "https://calendar.example.com/a?b=1"
+        );
+        assert_eq!(
+            normalize_ical_url("https://calendar.example.com/feed.ics").unwrap(),
+            "https://calendar.example.com/feed.ics"
+        );
+        assert!(normalize_ical_url("file:///etc/passwd").is_err());
+        assert!(normalize_ical_url("javascript:alert(1)").is_err());
+        assert!(normalize_ical_url("   ").is_err());
+    }
+}

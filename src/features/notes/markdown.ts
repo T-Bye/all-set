@@ -1,5 +1,8 @@
 import type { BlockType, NoteBlock } from "@shared/types/workspace";
 import { createId } from "@shared/utils/date";
+import { extractCodeLanguageHeader, normalizeCodeLanguage } from "./codeHighlight";
+
+const ALLOWED_IMAGE_SRC_RE = /^(attachments\/[^\s)]+|data:image\/[a-zA-Z0-9.+-]+;base64,[^\s)]+|https?:\/\/[^\s)]+)$/i;
 
 /**
  * 将结构化 NoteBlock[] 序列化为标准 Markdown 文本。
@@ -23,8 +26,13 @@ export function blocksToMarkdown(blocks: NoteBlock[]): string {
             .join("\n");
         case "callout":
           return `> [!NOTE]\n> ${block.content.replaceAll("\n", "\n> ")}`;
-        case "code":
-          return `\`\`\`\n${block.content}\n\`\`\``;
+        case "code": {
+          const parsed = extractCodeLanguageHeader(block.content);
+          const fenceLang = parsed.hasExplicitHeader && parsed.lang ? parsed.lang : "";
+          return `\`\`\`${fenceLang}\n${parsed.hasExplicitHeader ? parsed.body : block.content}\n\`\`\``;
+        }
+        case "image":
+          return `![image](${block.content.trim()})`;
         case "divider":
           return "---";
         default:
@@ -53,6 +61,7 @@ export function markdownToBlocks(md: string): NoteBlock[] {
 
     // Fenced code block ```
     if (trimmed.startsWith("```")) {
+      const fenceLang = normalizeCodeLanguage(trimmed.slice(3).trim());
       const codeLines: string[] = [];
       i++;
       while (i < lines.length && !lines[i].trim().startsWith("```")) {
@@ -60,12 +69,32 @@ export function markdownToBlocks(md: string): NoteBlock[] {
         i++;
       }
       i++; // skip closing ```
+      const rawBody = codeLines.join("\n");
+      const content =
+        fenceLang && !extractCodeLanguageHeader(rawBody).hasExplicitHeader
+          ? `// lang: ${fenceLang}\n${rawBody}`
+          : rawBody;
       blocks.push({
         id: createId("b"),
         blockType: "code",
-        content: codeLines.join("\n"),
+        content,
       });
       continue;
+    }
+
+    // Standalone image block ![caption](path)
+    const imageMatch = trimmed.match(/^!\[[^\]]*\]\(([^)]+)\)$/);
+    if (imageMatch) {
+      const src = imageMatch[1].trim();
+      if (ALLOWED_IMAGE_SRC_RE.test(src)) {
+        blocks.push({
+          id: createId("b"),
+          blockType: "image",
+          content: src,
+        });
+        i++;
+        continue;
+      }
     }
 
     // Divider

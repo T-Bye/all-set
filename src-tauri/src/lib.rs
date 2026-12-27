@@ -88,11 +88,18 @@ fn parse_deep_link_action(raw: &str) -> Option<DeepLinkAction> {
 }
 
 fn handle_deep_link_url(app: &tauri::AppHandle, raw: &str) {
-    let Some(action) = parse_deep_link_action(raw) else {
+    let trimmed = raw.trim();
+    let Some(action) = parse_deep_link_action(trimmed) else {
         return;
     };
-    log::info!("Handling deep link {raw} -> {action:?}");
+    log::info!("Handling deep link {trimmed} -> {action:?}");
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Ok(mut pending) = state.pending_deep_link.lock() {
+            *pending = Some(trimmed.to_string());
+        }
+    }
     show_and_focus_main(app);
+    let _ = app.emit("allset-deep-link", trimmed.to_string());
     match action {
         DeepLinkAction::Focus => {}
         DeepLinkAction::QuickCapture => {
@@ -558,10 +565,27 @@ pub fn run() {
             }
             show_and_focus_main(app.handle());
 
+            // 冷启动深链接检查：合并 plugin get_current() 与 std::env::args() 并去重
+            let mut startup_urls: Vec<String> = Vec::new();
             if let Ok(Some(urls)) = app.deep_link().get_current() {
                 for url in urls {
-                    handle_deep_link_url(app.handle(), url.as_str());
+                    let s = url.as_str().trim().to_string();
+                    if !startup_urls.contains(&s) {
+                        startup_urls.push(s);
+                    }
                 }
+            }
+            for arg in std::env::args().skip(1) {
+                let trimmed = arg.trim();
+                if trimmed.len() >= 9
+                    && trimmed[..9].eq_ignore_ascii_case("allset://")
+                    && !startup_urls.iter().any(|u| u == trimmed)
+                {
+                    startup_urls.push(trimmed.to_string());
+                }
+            }
+            for url in startup_urls {
+                handle_deep_link_url(app.handle(), &url);
             }
             Ok(())
         })
@@ -613,7 +637,11 @@ pub fn run() {
             commands::open_external_url,
             commands::open_local_path,
             commands::pick_folder_dialog,
-            commands::write_clipboard_text
+            commands::write_clipboard_text,
+            commands::fetch_ical_subscription,
+            commands::save_note_attachment,
+            commands::read_note_attachment,
+            commands::consume_pending_deep_link
         ])
         .run(tauri::generate_context!());
 

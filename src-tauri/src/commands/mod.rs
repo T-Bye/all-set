@@ -2,6 +2,7 @@ use crate::domain::{
     AppInfo, ClippedWebPage, FetchedRssResult, StorageStatus, WorkspaceSnapshot,
 };
 use crate::error::AppError;
+use crate::infra::attachments::{read_attachment_data_url, save_attachment, SavedAttachment};
 use crate::infra::brain::{BrainBriefing, BrainSearchHit};
 use crate::infra::extensions::{
     call_mcp_tool as run_mcp_tool_call, discover_plugins, probe_mcp_server,
@@ -9,7 +10,8 @@ use crate::infra::extensions::{
     ExtensionSyncOutput, McpCallResult, McpProbeResult,
 };
 use crate::infra::network::{
-    check_github_latest_release, fetch_and_clip_webpage, fetch_rss_feed_xml, AppUpdateInfo,
+    check_github_latest_release, fetch_and_clip_webpage, fetch_ical_feed_text, fetch_rss_feed_xml,
+    AppUpdateInfo,
 };
 use crate::infra::notify::send_os_notification;
 use crate::infra::secrets::{load_local_secrets, save_local_secret};
@@ -418,4 +420,41 @@ pub fn write_clipboard_text(app: AppHandle, text: String) -> Result<(), AppError
         log::error!("Failed to write clipboard text: {e}");
         AppError::storage(format!("写入剪贴板失败: {e}"))
     })
+}
+
+#[tauri::command]
+pub async fn fetch_ical_subscription(url: String) -> Result<String, String> {
+    fetch_ical_feed_text(&url).await.map_err(|e| e.message)
+}
+
+#[tauri::command]
+pub fn save_note_attachment(
+    state: State<'_, AppState>,
+    data_base64: String,
+    mime_type: String,
+    original_name: Option<String>,
+) -> Result<SavedAttachment, String> {
+    save_attachment(
+        state.repository.data_dir(),
+        &data_base64,
+        &mime_type,
+        original_name.as_deref(),
+    )
+}
+
+#[tauri::command]
+pub fn read_note_attachment(
+    state: State<'_, AppState>,
+    relative_path: String,
+) -> Result<String, String> {
+    read_attachment_data_url(state.repository.data_dir(), &relative_path)
+}
+
+#[tauri::command]
+pub fn consume_pending_deep_link(state: State<'_, AppState>) -> Option<String> {
+    state
+        .pending_deep_link
+        .lock()
+        .ok()
+        .and_then(|mut guard| guard.take())
 }

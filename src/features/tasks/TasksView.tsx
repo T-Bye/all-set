@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowRight, ArrowsClockwise, CalendarDots, CalendarPlus, CaretDown, CheckCircle, Circle,
-  Columns, Eye, EyeSlash, ListBullets, MagnifyingGlass, Notebook, Play, Plus, Repeat, Tag, Trash, X,
+  ArrowLeft, ArrowRight, ArrowsClockwise, CalendarBlank, CalendarDots, CalendarPlus, CaretDown, CheckCircle, Circle,
+  Clock, Columns, Eye, EyeSlash, ListBullets, MagnifyingGlass, Notebook, Play, Plus, Repeat, Tag, Trash, X,
 } from "@phosphor-icons/react";
 import { getLocalSecrets, parseEnvMap, runCliSkillSync } from "@shared/api/tauriBridge";
 import { SelectMenu } from "@shared/components/SelectMenu";
@@ -9,6 +9,7 @@ import { ModalShell, pillStyle, PRIORITY_TONES, SegmentGroup } from "@shared/com
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { Priority, TaskItem, TaskStatus } from "@shared/types/workspace";
 import { addDaysISO, createId, getTodayISO, getWeekDates } from "@shared/utils/date";
+import { parseNaturalInput } from "@shared/utils/naturalInput";
 import { formatRepeatLabel, REPEAT_OPTIONS } from "@shared/utils/recurrence";
 
 interface TasksViewProps {
@@ -42,6 +43,8 @@ export function TasksView({ store, onOpenNote, onStartFocus, activeFocusTaskId }
   const [newTitle, setNewTitle] = useState("");
   const [newPriority, setNewPriority] = useState<Priority>("medium");
   const [newDueDate, setNewDueDate] = useState(today);
+  const [manualPriority, setManualPriority] = useState(false);
+  const [manualDueDate, setManualDueDate] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
@@ -110,10 +113,22 @@ export function TasksView({ store, onOpenNote, onStartFocus, activeFocusTaskId }
 
   const selectedTask = useMemo(() => workspace.tasks.find((x) => x.id === selectedTaskId) ?? null, [workspace.tasks, selectedTaskId]);
 
+  const parsedNewTask = useMemo(() => parseNaturalInput(newTitle), [newTitle]);
+  const effectiveNewPriority: Priority = manualPriority ? newPriority : (parsedNewTask.priority ?? newPriority);
+  const effectiveNewDueDate = manualDueDate ? newDueDate : (parsedNewTask.dueDate ?? newDueDate);
+
   const handleQuickCreate = () => {
     if (!newTitle.trim()) return;
-    store.addTask({ title: newTitle.trim(), priority: newPriority, dueDate: newDueDate });
+    store.addTask({
+      title: parsedNewTask.title || newTitle.trim(),
+      priority: effectiveNewPriority,
+      dueDate: effectiveNewDueDate,
+      scheduledTime: parsedNewTask.startTime,
+      tags: parsedNewTask.tags.length > 0 ? parsedNewTask.tags : undefined,
+    });
     setNewTitle("");
+    setManualPriority(false);
+    setManualDueDate(false);
   };
 
   const handleAddSubtask = () => {
@@ -170,15 +185,49 @@ export function TasksView({ store, onOpenNote, onStartFocus, activeFocusTaskId }
 
           <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
             <input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleQuickCreate()} placeholder={t("newTaskPlaceholder")} className="as-input min-w-44 flex-1 rounded-xl px-3 py-1.5 text-xs sm:max-w-72" />
-            <SegmentGroup<Priority> value={newPriority} onChange={setNewPriority} options={prioOpts} testIdPrefix="tasks-new-priority" />
+            <SegmentGroup<Priority>
+              value={effectiveNewPriority}
+              onChange={(p) => { setNewPriority(p); setManualPriority(true); }}
+              options={prioOpts}
+              testIdPrefix="tasks-new-priority"
+            />
             <div className="hidden items-center rounded-xl p-0.5 xl:inline-flex" style={{ backgroundColor: "var(--as-surface-subtle)", border: "1px solid var(--as-border)" }}>
               {duePresets.map((p) => (
-                <button key={p.id} type="button" data-testid={`tasks-new-due-${p.id}`} onClick={() => setNewDueDate(p.value)} className="rounded-lg px-2 py-1 text-[11px] font-medium transition" style={newDueDate === p.value ? { backgroundColor: "var(--as-surface)", color: "var(--as-accent)", boxShadow: "0 1px 2px rgba(0,0,0,0.06)" } : { color: "var(--as-ink-muted)" }}>{p.label}</button>
+                <button key={p.id} type="button" data-testid={`tasks-new-due-${p.id}`} onClick={() => { setNewDueDate(p.value); setManualDueDate(true); }} className="rounded-lg px-2 py-1 text-[11px] font-medium transition" style={effectiveNewDueDate === p.value ? { backgroundColor: "var(--as-surface)", color: "var(--as-accent)", boxShadow: "0 1px 2px rgba(0,0,0,0.06)" } : { color: "var(--as-ink-muted)" }}>{p.label}</button>
               ))}
             </div>
             <button type="button" onClick={handleQuickCreate} className="as-btn-primary flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium"><Plus className="h-3.5 w-3.5" /><span>{t("add")}</span></button>
           </div>
         </div>
+
+        {parsedNewTask.hasParsedMeta && (
+          <div data-testid="tasks-nl-preview" className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+            <span style={{ color: "var(--as-ink-muted)" }}>{isZh ? "已识别：" : "Parsed:"}</span>
+            {parsedNewTask.dueDate && (
+              <span className="nl-chip tabular-nums inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium" style={{ backgroundColor: "var(--as-surface-subtle)", color: "var(--as-ink-secondary)" }}>
+                <CalendarBlank className="h-3 w-3" weight="duotone" />
+                <span>{effectiveNewDueDate === today ? t("today") : effectiveNewDueDate === tomorrow ? (isZh ? "明天" : "Tomorrow") : effectiveNewDueDate.slice(5)}</span>
+              </span>
+            )}
+            {parsedNewTask.startTime && (
+              <span className="nl-chip tabular-nums inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium" style={{ backgroundColor: "var(--as-accent-soft)", color: "var(--as-accent-text, var(--as-accent))" }}>
+                <Clock className="h-3 w-3" weight="duotone" />
+                <span>{parsedNewTask.endTime ? `${parsedNewTask.startTime}–${parsedNewTask.endTime}` : parsedNewTask.startTime}</span>
+              </span>
+            )}
+            {parsedNewTask.priority && (
+              <span className="nl-chip inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium" style={{ backgroundColor: PRIORITY_TONES[effectiveNewPriority].bg, color: PRIORITY_TONES[effectiveNewPriority].color }}>
+                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: PRIORITY_TONES[effectiveNewPriority].dot }} />
+                <span>{pLabel(effectiveNewPriority)}</span>
+              </span>
+            )}
+            {parsedNewTask.tags.map((tg) => (
+              <span key={tg} className="nl-chip inline-flex items-center rounded-full px-2 py-0.5 font-medium" style={{ backgroundColor: "var(--as-surface-subtle)", color: "var(--as-ink-secondary)" }}>
+                #{tg}
+              </span>
+            ))}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-t pt-3" style={{ borderColor: "var(--as-hairline)" }}>
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">

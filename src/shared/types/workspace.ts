@@ -14,7 +14,8 @@ export type BlockType =
   | "quote"
   | "callout"
   | "code"
-  | "divider";
+  | "divider"
+  | "image";
 
 export type NavTab =
   | "today"
@@ -87,6 +88,23 @@ export interface CalendarEvent extends SyncMeta {
   linkedTaskIds: string[];
   linkedNoteIds: string[];
   external?: ExternalRef;
+}
+
+export interface CalendarSubscription extends SyncMeta {
+  id: string;
+  name: string;
+  url: string;
+  color: EventColor;
+  enabled: boolean;
+  lastSyncedAt?: string;
+  lastError?: string;
+}
+
+export interface SavedAttachment {
+  id: string;
+  relativePath: string;
+  mimeType: string;
+  size: number;
 }
 
 export interface HabitItem extends SyncMeta {
@@ -297,6 +315,7 @@ export interface UserSettings {
   locale?: Locale;
   autoCheckUpdate?: boolean;
   closeToTray?: boolean;
+  onboardingCompleted?: boolean;
   ai: AiConfig;
   mcpServers: McpServerConfig[];
   sync?: SyncSettings;
@@ -316,6 +335,7 @@ export interface WorkspaceSnapshot {
   bookmarks?: BookmarkItem[];
   prompts?: PromptSnippet[];
   savedTools?: SavedToolItem[];
+  calendarSubscriptions?: CalendarSubscription[];
   settings?: UserSettings;
 }
 

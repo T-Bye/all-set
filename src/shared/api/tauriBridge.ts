@@ -18,9 +18,11 @@ import {
   type NotePage,
   type RssArticle,
   type RssFeed,
+  type SavedAttachment,
   type StorageStatus,
   type WorkspaceSnapshot,
 } from "@shared/types/workspace";
+import { createId } from "@shared/utils/date";
 import {
   createSeedWorkspace,
   DEFAULT_BOOKMARKS,
@@ -108,7 +110,7 @@ export function migrateWorkspaceSnapshot(
     sync: { ...DEFAULT_SYNC_SETTINGS, ...(raw.settings?.sync ?? {}), conflictPolicy: "lww" as const },
   };
 
-  const folders = raw.folders?.length ? raw.folders : DEFAULT_FOLDERS;
+  const folders = Array.isArray(raw.folders) ? raw.folders : DEFAULT_FOLDERS;
   const isLegacyFeeds =
     !raw.rssFeeds?.length ||
     (raw.rssFeeds.length <= 2 && raw.rssFeeds.every((f) => f.id === "feed-1" || f.id === "feed-2"));
@@ -118,15 +120,21 @@ export function migrateWorkspaceSnapshot(
         ...DEFAULT_RSS_FEEDS.filter((df) => !(raw.rssFeeds ?? []).some((rf) => rf.id === df.id)),
       ]
     : raw.rssFeeds;
-  const bookmarks = raw.bookmarks?.length ? raw.bookmarks : DEFAULT_BOOKMARKS;
-  const prompts = raw.prompts?.length ? raw.prompts : DEFAULT_PROMPTS;
-  const savedTools = raw.savedTools?.length ? raw.savedTools : DEFAULT_SAVED_TOOLS;
+  const bookmarks = Array.isArray(raw.bookmarks) ? raw.bookmarks : DEFAULT_BOOKMARKS;
+  const prompts = Array.isArray(raw.prompts) ? raw.prompts : DEFAULT_PROMPTS;
+  const savedTools = Array.isArray(raw.savedTools) ? raw.savedTools : DEFAULT_SAVED_TOOLS;
+  const calendarSubscriptions = Array.isArray(raw.calendarSubscriptions) ? raw.calendarSubscriptions : [];
   const needsHydrate =
-    isLegacyFeeds || !raw.bookmarks || !raw.prompts || !raw.savedTools || (rawPalette !== undefined && rawPalette !== safePalette);
+    isLegacyFeeds ||
+    !Array.isArray(raw.bookmarks) ||
+    !Array.isArray(raw.prompts) ||
+    !Array.isArray(raw.savedTools) ||
+    !Array.isArray(raw.calendarSubscriptions) ||
+    (rawPalette !== undefined && rawPalette !== safePalette);
 
   if (fromVersion >= CURRENT_SCHEMA_VERSION && raw.deviceId) {
     return {
-      snapshot: { ...raw, folders, rssFeeds, bookmarks, prompts, savedTools, settings: mergedSettings },
+      snapshot: { ...raw, folders, rssFeeds, bookmarks, prompts, savedTools, calendarSubscriptions, settings: mergedSettings },
       migrated: needsHydrate,
       fromVersion,
     };
@@ -160,6 +168,8 @@ export function migrateWorkspaceSnapshot(
       rssFeeds,
       bookmarks,
       prompts,
+      savedTools,
+      calendarSubscriptions,
       settings: mergedSettings,
     },
     migrated: true,
@@ -491,6 +501,11 @@ export function mergeWorkspaceSnapshots(local: WorkspaceSnapshot, remote: Worksp
     bookmarks: lww(local.bookmarks ?? [], remote.bookmarks ?? [], (x) => `${x.title}\0${x.url}`),
     prompts: lww(local.prompts ?? [], remote.prompts ?? [], (x) => `${x.title}\0${x.content}`),
     savedTools: lww(local.savedTools ?? [], remote.savedTools ?? [], (x) => `${x.kind}\0${x.name}\0${x.command}`),
+    calendarSubscriptions: lww(
+      local.calendarSubscriptions ?? [],
+      remote.calendarSubscriptions ?? [],
+      (x) => `${x.name}\0${x.url}\0${x.enabled}`
+    ),
     rssFeeds: mergeRssFeeds(local.rssFeeds ?? [], remote.rssFeeds ?? []),
   };
 }
@@ -993,4 +1008,85 @@ export async function copyTextNative(text: string): Promise<boolean> {
     }
   }
   return false;
+}
+
+// --- v0.3.0: iCal Subscriptions, Note Attachments & Deep Links ---
+
+const attachmentDataUrlCache = new Map<string, string>();
+
+export async function fetchIcalSubscription(url: string): Promise<string> {
+  const trimmed = url.trim();
+  if (!trimmed) throw new Error("请输入日历订阅链接");
+  if (isTauriRuntime()) {
+    return await invoke<string>("fetch_ical_subscription", { url: trimmed });
+  }
+  const normalized = /^webcals?:\/\//i.test(trimmed)
+    ? trimmed.replace(/^webcals?:\/\//i, "https://")
+    : ensureHttpsUrl(trimmed);
+  const res = await fetch(normalized);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const text = await res.text();
+  if (!text.trim()) throw new Error("订阅返回内容为空");
+  return text;
+}
+
+export async function saveNoteAttachment(
+  dataBase64: string,
+  mimeType: string,
+  originalName?: string
+): Promise<SavedAttachment> {
+  if (isTauriRuntime()) {
+    return await invoke<SavedAttachment>("save_note_attachment", {
+      dataBase64,
+      mimeType,
+      originalName: originalName ?? null,
+    });
+  }
+  const safeMime = mimeType.trim() || "image/png";
+  const isDataUrl = /^data:/i.test(dataBase64.trim());
+  const dataUrl = isDataUrl ? dataBase64.trim() : `data:${safeMime};base64,${dataBase64.trim()}`;
+  const rawB64 = dataUrl.includes(",") ? dataUrl.slice(dataUrl.indexOf(",") + 1).replace(/\s+/g, "") : dataBase64.replace(/\s+/g, "");
+  const padding = rawB64.endsWith("==") ? 2 : rawB64.endsWith("=") ? 1 : 0;
+  const size = Math.max(0, Math.floor((rawB64.length * 3) / 4) - padding);
+  return {
+    id: createId("att"),
+    relativePath: dataUrl,
+    mimeType: safeMime,
+    size,
+  };
+}
+
+export async function readNoteAttachment(relativePath: string): Promise<string> {
+  const trimmed = relativePath.trim();
+  if (!trimmed) return "";
+  if (/^(?:data:|https?:\/\/|blob:)/i.test(trimmed)) return trimmed;
+  const cached = attachmentDataUrlCache.get(trimmed);
+  if (cached) return cached;
+  if (isTauriRuntime()) {
+    const dataUrl = await invoke<string>("read_note_attachment", { relativePath: trimmed });
+    attachmentDataUrlCache.set(trimmed, dataUrl);
+    return dataUrl;
+  }
+  return trimmed;
+}
+
+export async function consumePendingDeepLink(): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    const url = await invoke<string | null>("consume_pending_deep_link");
+    return url && url.trim() ? url.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function listenDeepLink(cb: (url: string) => void): Promise<() => void> {
+  if (!isTauriRuntime()) return () => {};
+  try {
+    return await listen<string>("allset-deep-link", (e) => {
+      if (typeof e.payload === "string" && e.payload.trim()) cb(e.payload.trim());
+    });
+  } catch {
+    return () => {};
+  }
 }

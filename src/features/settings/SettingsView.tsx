@@ -1,7 +1,7 @@
 import { type ComponentType, useEffect, useRef, useState } from "react";
 import {
-  ArrowCircleUp, ArrowCounterClockwise, ArrowsClockwise, ArrowSquareOut, Bell, Check, Cloud, Copy, DownloadSimple, FolderOpen,
-  Globe, HardDrive, HardDrives, Key, Moon, Palette, Play, Plus, ShieldCheck, SpeakerHigh, Sun,
+  ArrowCircleUp, ArrowCounterClockwise, ArrowsClockwise, ArrowSquareOut, Bell, BookmarkSimple, Check, Cloud, Copy, DownloadSimple, FolderOpen,
+  Globe, HardDrive, HardDrives, Key, Leaf, Moon, Notebook, Palette, Play, Plus, ShieldCheck, SpeakerHigh, Sun,
   Terminal, Translate, Trash, UploadSimple,
 } from "@phosphor-icons/react";
 import { DEFAULT_REMINDER_SETTINGS } from "@shared/api/seed";
@@ -103,6 +103,8 @@ export function SettingsView({
   useEffect(() => { if (latestUpdate) setUpdateResult(latestUpdate); }, [latestUpdate]);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmBlankReset, setConfirmBlankReset] = useState(false);
+  const [copiedClipKind, setCopiedClipKind] = useState<"note" | "bookmark" | null>(null);
   const [webdavPassword, setWebdavPassword] = useState("");
   const [cloudToken, setCloudToken] = useState("");
   const [syncing, setSyncing] = useState(false);
@@ -787,13 +789,124 @@ export function SettingsView({
               {confirmReset ? (
                 <div className="flex gap-1.5">
                   <button type="button" onClick={() => setConfirmReset(false)} className="as-btn-ghost rounded-xl px-3 py-1.5 text-xs">{t("cancel")}</button>
-                  <button type="button" onClick={() => { store.resetDemoWorkspace(); setConfirmReset(false); flash(isZh ? "已恢复" : "Reset done"); }} style={{ backgroundColor: "var(--as-warm)", color: "#fff" }} className="rounded-xl px-3 py-1.5 text-xs font-medium">{isZh ? "确认重置" : "Confirm"}</button>
+                  <button type="button" onClick={() => { store.resetDemoWorkspace(); setConfirmReset(false); flash(isZh ? "已恢复示例数据" : "Sample data restored"); }} style={{ backgroundColor: "var(--as-warm)", color: "#fff" }} className="rounded-xl px-3 py-1.5 text-xs font-medium">{isZh ? "确认恢复示例" : "Confirm Reset"}</button>
+                </div>
+              ) : confirmBlankReset ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px]" style={{ color: "var(--as-ink-muted)" }}>{isZh ? "将清空任务、日程、习惯与笔记（保留设置与订阅源）" : "Clears tasks, events, habits & notes (keeps settings & feeds)"}</span>
+                  <button type="button" onClick={() => setConfirmBlankReset(false)} className="as-btn-ghost rounded-xl px-3 py-1.5 text-xs">{t("cancel")}</button>
+                  <button
+                    type="button"
+                    data-testid="settings-confirm-blank-btn"
+                    onClick={() => {
+                      store.resetToBlankWorkspace();
+                      setConfirmBlankReset(false);
+                      flash(isZh ? "已清空示例数据，开始空白空间" : "Cleared to a blank space");
+                    }}
+                    style={{ backgroundColor: "var(--as-warm)", color: "#fff" }}
+                    className="rounded-xl px-3 py-1.5 text-xs font-medium"
+                  >
+                    {isZh ? "确认清空" : "Confirm Clear"}
+                  </button>
                 </div>
               ) : (
-                <MoreMenu testId="settings-data-more" title={isZh ? "更多操作" : "More"} items={[{ id: "reset-demo", label: t("resetDemoBtn"), icon: ArrowCounterClockwise, danger: true, onClick: () => setConfirmReset(true) }]} />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="settings-reset-blank-btn"
+                    onClick={() => setConfirmBlankReset(true)}
+                    className="as-btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium"
+                  >
+                    <Leaf className="h-3.5 w-3.5" weight="duotone" style={{ color: "var(--as-sage)" }} />
+                    <span>{isZh ? "清空示例数据 / 从空白空间开始" : "Clear Sample Data / Start Blank"}</span>
+                  </button>
+                  <MoreMenu testId="settings-data-more" title={isZh ? "更多操作" : "More"} items={[{ id: "reset-demo", label: t("resetDemoBtn"), icon: ArrowCounterClockwise, danger: true, onClick: () => setConfirmReset(true) }]} />
+                </div>
               )}
             </div>
           </section>
+
+          {/* Browser One-Click Web Clipper Bookmarklets */}
+          {(() => {
+            const noteBookmarklet =
+              "javascript:(function(){window.location.href='allset://clip?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)+'&target=note';})();";
+            const bookmarkBookmarklet =
+              "javascript:(function(){window.location.href='allset://clip?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)+'&target=bookmark';})();";
+            return (
+              <section data-testid="settings-web-clipper-card" className="as-card rounded-2xl p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <BookmarkSimple className="h-4 w-4" weight="duotone" style={{ color: "var(--as-accent)" }} />
+                    <div>
+                      <h3 className="text-sm font-semibold">{isZh ? "浏览器一键剪藏" : "Browser One-Click Clipper"}</h3>
+                      <p className="text-[11px]" style={{ color: "var(--as-ink-muted)" }}>
+                        {isZh ? "无需安装浏览器扩展，通过书签按钮一键将任意网页存为笔记或收藏网站" : "No extension needed — drag to your bookmarks bar to save any webpage into All Set"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {([
+                    {
+                      kind: "note" as const,
+                      label: isZh ? "剪藏到 All Set 笔记" : "Clip to All Set Notes",
+                      desc: isZh ? "抓取网页正文并自动生成笔记" : "Save page content as a note",
+                      code: noteBookmarklet,
+                      Icon: Notebook,
+                    },
+                    {
+                      kind: "bookmark" as const,
+                      label: isZh ? "收藏到 All Set 网站" : "Save to All Set Sites",
+                      desc: isZh ? "将当前网页加入「收藏 → 网站」" : "Bookmark into Saved → Sites",
+                      code: bookmarkBookmarklet,
+                      Icon: Globe,
+                    },
+                  ]).map(({ kind, label, desc, code, Icon }) => {
+                    const copied = copiedClipKind === kind;
+                    return (
+                      <div key={kind} className="flex items-center justify-between gap-2.5 rounded-xl border p-3" style={{ borderColor: "var(--as-hairline)", backgroundColor: "var(--as-surface-subtle)" }}>
+                        <div className="min-w-0 flex-1">
+                          <a
+                            ref={(el) => { if (el) el.setAttribute("href", code); }}
+                            draggable
+                            onClick={(e) => {
+                              e.preventDefault();
+                              flash(isZh ? "请将按钮直接拖到浏览器书签栏，或点击右侧复制" : "Drag this button to your browser bookmarks bar, or click Copy");
+                            }}
+                            className="as-btn-primary inline-flex cursor-grab items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium active:cursor-grabbing"
+                          >
+                            <Icon className="h-3.5 w-3.5" weight="duotone" />
+                            <span>{label}</span>
+                          </a>
+                          <p className="mt-1.5 text-[11px]" style={{ color: "var(--as-ink-muted)" }}>{desc}</p>
+                        </div>
+                        <button
+                          type="button"
+                          data-testid={`settings-copy-clip-${kind}`}
+                          onClick={() => {
+                            void copyTextNative(code);
+                            setCopiedClipKind(kind);
+                            flash(isZh ? "已复制书签代码" : "Bookmarklet copied");
+                            window.setTimeout(() => setCopiedClipKind((cur) => (cur === kind ? null : cur)), 2000);
+                          }}
+                          className="as-btn-ghost inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium"
+                        >
+                          {copied ? <Check className="h-3.5 w-3.5" weight="bold" style={{ color: "var(--as-sage)" }} /> : <Copy className="h-3.5 w-3.5" />}
+                          <span>{copied ? (isZh ? "已复制" : "Copied") : (isZh ? "复制" : "Copy")}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <ol className="mt-3.5 space-y-1 text-[11.5px] leading-relaxed" style={{ color: "var(--as-ink-secondary)" }}>
+                  <li>{isZh ? "1. 把上方按钮拖进浏览器书签栏（或点「复制」，在浏览器新建书签并把代码贴入网址栏）。" : "1. Drag either button to your browser bookmarks bar (or click Copy and paste into a new bookmark URL)."}</li>
+                  <li>{isZh ? "2. 逛到好文章或常用网站时点一下书签，All Set 会自动接住并收好。" : "2. Click the bookmark on any page to send it straight into All Set."}</li>
+                </ol>
+              </section>
+            );
+          })()}
         </div>
       )}
 

@@ -1,6 +1,6 @@
 [package]
 name = "all-set"
-version = "0.2.0"
+version = "0.3.0"
 description = "Cross-platform all-in-one planner: calendar, tasks, habits, notes, and RSS"
 authors = ["All Set Contributors"]
 license-file = "../LICENSE"

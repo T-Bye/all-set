@@ -154,12 +154,42 @@ pub fn merge_snapshots(local: &WorkspaceSnapshot, remote: &WorkspaceSnapshot, ke
         if lww_pick_right(l.updated_at.unwrap_or(0), (l.device_id.as_deref().unwrap_or(""), l.kind.as_str(), l.name.as_str(), l.command.as_str()),
                           r.updated_at.unwrap_or(0), (r.device_id.as_deref().unwrap_or(""), r.kind.as_str(), r.name.as_str(), r.command.as_str())) { r.clone() } else { l.clone() }
     });
+    let calendar_subscriptions = merge_lww_vec(
+        &local.calendar_subscriptions,
+        &remote.calendar_subscriptions,
+        |s| &s.id,
+        |l, r| {
+            if lww_pick_right(
+                l.updated_at.unwrap_or(0),
+                (
+                    l.device_id.as_deref().unwrap_or(""),
+                    l.name.as_str(),
+                    l.url.as_str(),
+                    l.color.as_str(),
+                    l.enabled,
+                ),
+                r.updated_at.unwrap_or(0),
+                (
+                    r.device_id.as_deref().unwrap_or(""),
+                    r.name.as_str(),
+                    r.url.as_str(),
+                    r.color.as_str(),
+                    r.enabled,
+                ),
+            ) {
+                r.clone()
+            } else {
+                l.clone()
+            }
+        },
+    );
 
     let merged = WorkspaceSnapshot {
         schema_version: Some(CURRENT_SCHEMA_VERSION),
         device_id: local.device_id.clone(),
         last_modified_at: Some(local.last_modified_at.unwrap_or(0).max(remote.last_modified_at.unwrap_or(0))),
         tasks, events, habits, notes, folders, rss_feeds, bookmarks, prompts, saved_tools,
+        calendar_subscriptions,
         settings: local.settings.clone().or_else(|| remote.settings.clone()),
     };
     (merged, conflicts)
@@ -228,4 +258,54 @@ pub fn sync_with_folder(local: &WorkspaceSnapshot, folder_path: &str, keep_copy:
         merged, conflicts_preserved: total_conflicts,
         message: if total_conflicts > 0 { format!("文件夹同步完成，保留 {total_conflicts} 处冲突副本") } else { "文件夹同步完成".into() },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::CalendarSubscription;
+
+    fn make_sub(id: &str, name: &str, ts: u64, dev: &str, enabled: bool) -> CalendarSubscription {
+        CalendarSubscription {
+            id: id.into(),
+            name: name.into(),
+            url: format!("https://example.com/{id}.ics"),
+            color: "indigo".into(),
+            enabled,
+            last_synced_at: None,
+            last_error: None,
+            updated_at: Some(ts),
+            deleted_at: None,
+            device_id: Some(dev.into()),
+        }
+    }
+
+    #[test]
+    fn merges_calendar_subscriptions_deterministically_lww() {
+        let local = WorkspaceSnapshot {
+            calendar_subscriptions: vec![
+                make_sub("sub-1", "旧日历", 100, "dev-a", true),
+                make_sub("sub-2", "仅本地", 100, "dev-a", true),
+            ],
+            ..Default::default()
+        };
+        let remote = WorkspaceSnapshot {
+            calendar_subscriptions: vec![
+                make_sub("sub-1", "新日历", 200, "dev-b", false),
+                make_sub("sub-3", "仅远端", 150, "dev-b", true),
+            ],
+            ..Default::default()
+        };
+
+        let (ab, _) = merge_snapshots(&local, &remote, false);
+        let (ba, _) = merge_snapshots(&remote, &local, false);
+
+        assert_eq!(ab.calendar_subscriptions.len(), 3);
+        let sub1_ab = ab.calendar_subscriptions.iter().find(|s| s.id == "sub-1").unwrap();
+        let sub1_ba = ba.calendar_subscriptions.iter().find(|s| s.id == "sub-1").unwrap();
+        assert_eq!(sub1_ab.name, "新日历");
+        assert!(!sub1_ab.enabled);
+        assert_eq!(sub1_ab.name, sub1_ba.name);
+        assert_eq!(sub1_ab.enabled, sub1_ba.enabled);
+    }
 }

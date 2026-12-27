@@ -59,6 +59,8 @@ const PAIRS = {
   calMeetingUrl: ["会议链接（可选）", "Meeting link (optional)"],
   calLinkTasks: ["关联任务", "Tasks"],
   calLinkNotes: ["关联笔记", "Notes"],
+  calSubscriptions: ["日历订阅", "Subscriptions"],
+  weeklyReview: ["周复盘", "Weekly Review"],
   save: ["保存", "Save"],
   cancel: ["取消", "Cancel"],
   delete: ["删除", "Delete"],
@@ -100,6 +102,7 @@ const PAIRS = {
   blockCallout: ["高亮框", "Callout"],
   blockCode: ["代码", "Code"],
   blockDivider: ["分割线", "Divider"],
+  blockImage: ["图片", "Image"],
   // Quick Launcher
   launcherPlaceholder: ["想找什么，或直接开始...", "Search anything, or jump right in..."],
   launcherEmpty: ["暂时没找到相关内容", "Nothing found yet"],
@@ -135,6 +138,7 @@ const PAIRS = {
   exportJsonBtn: ["导出备份", "Export Backup"],
   importJsonBtn: ["恢复备份", "Restore Backup"],
   resetDemoBtn: ["恢复初始示例", "Reset Sample Data"],
+  resetBlankBtn: ["清空演示数据", "Start Blank"],
 } as const;
 
 export type I18nKey = keyof typeof PAIRS;

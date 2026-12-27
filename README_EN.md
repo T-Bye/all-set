@@ -40,11 +40,11 @@ Your schedule lives in one app, tasks in another, notes in a third, and bookmark
 
 **All Set** gathers your entire day into one instant, quiet desktop app—no account required, no ads, no subscriptions, and everything works smoothly offline.
 
-- **Quiet, native, and always within reach**: A clean frameless desktop window that opens in a blink and rests quietly in your system tray. Press `Alt+Space` anywhere to capture a thought, or `Ctrl/Cmd+K` to find any task, event, or note in a split second.
+- **Gentle start, natural capture**: On first launch, choose to explore with sample data or start from a clean blank space. The frameless window rests quietly in your system tray—press `Alt+Space` and type `"Tomorrow 3pm design review #work 1h"` to auto-fill date, time, duration, priority, and tags, or `Ctrl/Cmd+K` to find anything instantly.
 - **Easy on the eyes, day and night**: Thoughtfully balanced Warm Parchment Light and Obsidian Dark themes designed for long, calm sessions.
-- **Everything connects naturally**: Drag tasks straight onto your calendar, turn note checklists into tasks in one click, save great articles straight into your notes, and link related ideas with `[[links]]`.
-- **Gentle reminders & helpful AI**: Stay on top of your day with in-app cards, soft chimes, and native desktop notifications. Get quick pre-meeting summaries inside the app, or let your favorite AI tools read your schedule and notes privately on your own machine.
-- **Yours forever, effortless to update**: Your data stays on your device and exports cleanly anytime. Sync across computers with your favorite cloud drive or sync folder—changes merge automatically. When a new version arrives, you'll be notified and can update in one click.
+- **Everything connects naturally**: Drag tasks onto your calendar, subscribe to external calendars (Google, Apple, Feishu, DingTalk) right alongside your schedule, clip web pages from your browser with an `allset://` bookmarklet, paste screenshots (`Ctrl+V`) directly into local notes with syntax-highlighted code blocks, and link ideas with `[[links]]`.
+- **Gentle reminders, weekly reviews & helpful AI**: Stay on top of your day with in-app cards, soft chimes, and native desktop notifications. Wrap up each week with a one-click Weekly Review saved straight to your notes, get pre-meeting summaries inside the app, or let your favorite AI tools read your schedule and notes privately on your own machine.
+- **Yours forever, effortless to update**: Your data and pasted images stay on your device and export cleanly anytime. Sync across computers with your favorite cloud drive or sync folder—changes merge automatically. When a new version arrives, you'll be notified and can update in one click.
 
 ---
 
@@ -72,13 +72,13 @@ Your schedule lives in one app, tasks in another, notes in a third, and bookmark
 
 | Space | What You Can Do |
 | --- | --- |
-| **Today** | Start with clarity—today's tasks (future clutter tucked away), timeline, habit check-ins, quick scratchpad, and a top focus bar |
-| **Calendar** | Switch between Day, 3-Day, Week, and Month views; drag tasks straight onto time slots, resize durations effortlessly, and import/export standard calendars |
-| **Tasks** | Toggle between a clean List and a 3-column Board with subtasks, repeating schedules, tag filters, and built-in 25 / 45 / 60-minute focus timers |
+| **Today** | Start with clarity—today's tasks, timeline, habit check-ins, and quick scratchpad; wrap up your week with a one-click **Weekly Review** summarizing completed tasks, focus time, streaks, and notes |
+| **Calendar** | Switch between Day, 3-Day, Week, and Month views; drag tasks straight onto time slots, resize durations effortlessly, and subscribe to external `.ics` / `webcal://` calendars (Google, Apple, Feishu, DingTalk) for automatic sync |
+| **Tasks** | Toggle between a clean List and a 3-column Board with natural-language capture (auto-detects dates, times, durations, priorities & tags), subtasks, repeating schedules, and 25 / 45 / 60-minute focus timers |
 | **Habits** | Track daily streaks with a calm 28-day heatmap—click any day to check in or fill in a missed day |
-| **Notes** | Organize with favorites and folders, clip articles from the web, link ideas with `[[wikilinks]]`, switch to plain text anytime, or export local files |
-| **Saved** | Five tidy tabs in one hub: **Bookmarks** (importable from your browser), reusable **Prompts** (fill-in-the-blank templates), **MCP**, **Skills**, and **Feeds** (20 curated sources plus your favorite blogs, with unread filters and one-click save to notes) |
-| **Desktop & Reminders** | Frameless unified window, system tray quick menu, launch at login, window memory, plus native system notifications and gentle chimes |
+| **Notes** | Organize with favorites and folders, clip pages from your browser (`allset://`), paste local images with `Ctrl+V`, highlight code blocks, link ideas with `[[wikilinks]]`, or export local files anytime |
+| **Saved** | Five tidy tabs in one hub: **Bookmarks** (browser import & `allset://` one-click save), reusable **Prompts** (fill-in-the-blank templates), **MCP**, **Skills**, and **Feeds** (20 curated sources plus your favorite blogs, with unread filters and one-click save to notes) |
+| **Desktop & Reminders** | Gentle first-launch choice (sample data or blank space), frameless unified window, system tray quick menu, launch at login, window memory, plus native system notifications and gentle chimes |
 | **Sync & Updates** | Sync across devices via cloud drives, sync folders, or your own server with automatic merge; automatic update alerts with one-click in-app updates |
 
 ---

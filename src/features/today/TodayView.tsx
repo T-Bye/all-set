@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowSquareOut, ArrowUpRight, CalendarPlus, Check, Clock, Eye, EyeSlash, Fire, Notebook, Play, Plus, Repeat, Timer } from "@phosphor-icons/react";
-import { EVENT_TONES, SegmentGroup } from "@shared/components/UiPrimitives";
+import { ArrowSquareOut, ArrowUpRight, CalendarBlank, CalendarCheck, CalendarPlus, Check, Clock, Eye, EyeSlash, Fire, Notebook, Play, Plus, Repeat, Timer } from "@phosphor-icons/react";
+import { EVENT_TONES, PRIORITY_TONES, SegmentGroup } from "@shared/components/UiPrimitives";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { CalendarEvent, NavTab, Priority, TaskItem } from "@shared/types/workspace";
 import { parseMinutes } from "@shared/utils/calendarLayout";
-import { computeStreak, getTodayISO } from "@shared/utils/date";
+import { addDaysISO, computeStreak, getTodayISO } from "@shared/utils/date";
+import { parseNaturalInput } from "@shared/utils/naturalInput";
 import { eventOccursOnDate, formatRepeatLabel, selectTodayTasks } from "@shared/utils/recurrence";
+import { WeeklyReviewModal } from "./WeeklyReviewModal";
 
 interface TodayViewProps {
   store: WorkspaceStore;
@@ -33,9 +35,13 @@ export function TodayView({ store, onNavigate, onOpenNote, onStartFocus, activeF
   const { workspace, locale, t } = store;
   const isZh = locale === "zh-CN";
   const today = getTodayISO();
+  const tomorrow = addDaysISO(today, 1);
 
   const [quickTitle, setQuickTitle] = useState("");
   const [quickPriority, setQuickPriority] = useState<Priority>("high");
+  const [manualPriority, setManualPriority] = useState(false);
+  const [syncNlToCalendar, setSyncNlToCalendar] = useState(true);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [hideCompleted, setHideCompleted] = useState(false);
   const [noteInput, setNoteInput] = useState("");
   const [noteBlockType, setNoteBlockType] = useState<"todo" | "paragraph">("todo");
@@ -100,10 +106,26 @@ export function TodayView({ store, onNavigate, onOpenNote, onStartFocus, activeF
   const dateHeading = isZh ? `${nowDate.getMonth() + 1} 月 ${nowDate.getDate()} 日` : nowDate.toLocaleDateString("en-US", { month: "long", day: "numeric" });
   const weekdayLabel = isZh ? ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][nowDate.getDay()] : nowDate.toLocaleDateString("en-US", { weekday: "long" });
 
+  const parsedQuick = useMemo(() => parseNaturalInput(quickTitle), [quickTitle]);
+  const effectiveQuickPriority: Priority = manualPriority ? quickPriority : (parsedQuick.priority ?? quickPriority);
+  const formatNlDate = (iso: string) => (iso === today ? t("today") : iso === tomorrow ? (isZh ? "明天" : "Tomorrow") : iso.slice(5));
+  const formatNlPriority = (p: Priority) => (p === "high" ? t("priorityHigh") : p === "medium" ? t("priorityMedium") : t("priorityLow"));
+
   const handleQuickAddTask = () => {
     if (!quickTitle.trim()) return;
-    store.addTask({ title: quickTitle.trim(), priority: quickPriority, dueDate: today });
+    const targetDate = parsedQuick.dueDate ?? today;
+    const created = store.addTask({
+      title: parsedQuick.title || quickTitle.trim(),
+      priority: effectiveQuickPriority,
+      dueDate: targetDate,
+      scheduledTime: parsedQuick.startTime,
+      tags: parsedQuick.tags.length > 0 ? parsedQuick.tags : undefined,
+    });
+    if (syncNlToCalendar && parsedQuick.startTime && parsedQuick.endTime) {
+      store.scheduleTaskToEvent(created, targetDate, parsedQuick.startTime, parsedQuick.endTime);
+    }
     setQuickTitle("");
+    setManualPriority(false);
   };
 
   const handleScheduleTask = (task: TaskItem) => {
@@ -133,27 +155,38 @@ export function TodayView({ store, onNavigate, onOpenNote, onStartFocus, activeF
           <span className="text-[14px] font-medium" style={{ color: "var(--as-ink-muted)" }}>{weekdayLabel}</span>
         </div>
 
-        <div className="flex items-center gap-4 rounded-full border px-3.5 py-1.5 text-[12px]" style={{ backgroundColor: "var(--as-surface)", borderColor: "var(--as-hairline)", color: "var(--as-ink-secondary)" }}>
-          <button type="button" onClick={() => onNavigate("tasks")} className="flex items-center gap-2 transition hover:text-[var(--as-ink)]">
-            <svg width="18" height="18" viewBox="0 0 18 18" className="-rotate-90">
-              <circle cx="9" cy="9" r={7} fill="none" stroke="var(--as-border)" strokeWidth="2" />
-              <circle cx="9" cy="9" r={7} fill="none" stroke="var(--as-accent)" strokeWidth="2" strokeLinecap="round" strokeDasharray={ringCirc} strokeDashoffset={ringOffset} className="transition-all duration-300" />
-            </svg>
-            <span className="tabular-nums font-medium">{completedTasks}/{totalTasks} {t("navTasks")}</span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-4 rounded-full border px-3.5 py-1.5 text-[12px]" style={{ backgroundColor: "var(--as-surface)", borderColor: "var(--as-hairline)", color: "var(--as-ink-secondary)" }}>
+            <button type="button" onClick={() => onNavigate("tasks")} className="flex items-center gap-2 transition hover:text-[var(--as-ink)]">
+              <svg width="18" height="18" viewBox="0 0 18 18" className="-rotate-90">
+                <circle cx="9" cy="9" r={7} fill="none" stroke="var(--as-border)" strokeWidth="2" />
+                <circle cx="9" cy="9" r={7} fill="none" stroke="var(--as-accent)" strokeWidth="2" strokeLinecap="round" strokeDasharray={ringCirc} strokeDashoffset={ringOffset} className="transition-all duration-300" />
+              </svg>
+              <span className="tabular-nums font-medium">{completedTasks}/{totalTasks} {t("navTasks")}</span>
+            </button>
+            <span className="h-3 w-px" style={{ backgroundColor: "var(--as-hairline)" }} />
+            <button type="button" onClick={() => onNavigate("calendar")} className="tabular-nums transition hover:text-[var(--as-ink)]">{todayEvents.length} {isZh ? "日程" : "Events"}</button>
+            <span className="h-3 w-px" style={{ backgroundColor: "var(--as-hairline)" }} />
+            <button type="button" onClick={() => onNavigate("habits")} className="tabular-nums transition hover:text-[var(--as-ink)]">{doneHabits}/{workspace.habits.length} {t("navHabits")}</button>
+            {todayFocusMinutes > 0 && (
+              <>
+                <span className="h-3 w-px" style={{ backgroundColor: "var(--as-hairline)" }} />
+                <span data-testid="today-focus-summary" className="tabular-nums inline-flex items-center gap-1 font-medium" style={{ color: "var(--as-accent)" }}>
+                  <Timer className="h-3.5 w-3.5" weight="duotone" />
+                  <span>{isZh ? `专注 ${todayFocusMinutes}m` : `Focus ${todayFocusMinutes}m`}</span>
+                </span>
+              </>
+            )}
+          </div>
+          <button
+            type="button"
+            data-testid="today-weekly-review-btn"
+            onClick={() => setReviewOpen(true)}
+            className="as-btn-ghost inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium"
+          >
+            <CalendarCheck className="h-3.5 w-3.5" weight="duotone" style={{ color: "var(--as-accent)" }} />
+            <span>{t("weeklyReview")}</span>
           </button>
-          <span className="h-3 w-px" style={{ backgroundColor: "var(--as-hairline)" }} />
-          <button type="button" onClick={() => onNavigate("calendar")} className="tabular-nums transition hover:text-[var(--as-ink)]">{todayEvents.length} {isZh ? "日程" : "Events"}</button>
-          <span className="h-3 w-px" style={{ backgroundColor: "var(--as-hairline)" }} />
-          <button type="button" onClick={() => onNavigate("habits")} className="tabular-nums transition hover:text-[var(--as-ink)]">{doneHabits}/{workspace.habits.length} {t("navHabits")}</button>
-          {todayFocusMinutes > 0 && (
-            <>
-              <span className="h-3 w-px" style={{ backgroundColor: "var(--as-hairline)" }} />
-              <span data-testid="today-focus-summary" className="tabular-nums inline-flex items-center gap-1 font-medium" style={{ color: "var(--as-accent)" }}>
-                <Timer className="h-3.5 w-3.5" weight="duotone" />
-                <span>{isZh ? `专注 ${todayFocusMinutes}m` : `Focus ${todayFocusMinutes}m`}</span>
-              </span>
-            </>
-          )}
         </div>
       </div>
 
@@ -178,19 +211,65 @@ export function TodayView({ store, onNavigate, onOpenNote, onStartFocus, activeF
             </div>
           </div>
 
-          <div className="mb-2 flex items-center gap-2 border-b pb-2.5" style={{ borderColor: "var(--as-hairline)" }}>
-            <Plus className="h-4 w-4 shrink-0" weight="bold" style={{ color: "var(--as-ink-muted)" }} />
-            <input value={quickTitle} onChange={(e) => setQuickTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleQuickAddTask()} placeholder={t("newTaskPlaceholder")} className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--as-ink-muted)]" />
-            <SegmentGroup<Priority>
-              value={quickPriority} onChange={setQuickPriority}
-              options={[
-                { value: "high", label: t("priorityHigh"), dot: "var(--as-warm)" },
-                { value: "medium", label: t("priorityMedium"), dot: "var(--as-ochre)" },
-                { value: "low", label: t("priorityLow"), dot: "var(--as-ink-muted)" },
-              ]}
-            />
-            {quickTitle.trim() && (
-              <button type="button" onClick={handleQuickAddTask} className="as-btn-primary rounded-lg px-2 py-0.5 text-[11px] font-medium">{t("add")}</button>
+          <div className="mb-2 border-b pb-2.5" style={{ borderColor: "var(--as-hairline)" }}>
+            <div className="flex items-center gap-2">
+              <Plus className="h-4 w-4 shrink-0" weight="bold" style={{ color: "var(--as-ink-muted)" }} />
+              <input value={quickTitle} onChange={(e) => setQuickTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleQuickAddTask()} placeholder={t("newTaskPlaceholder")} className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--as-ink-muted)]" />
+              <SegmentGroup<Priority>
+                value={effectiveQuickPriority}
+                onChange={(p) => { setQuickPriority(p); setManualPriority(true); }}
+                options={[
+                  { value: "high", label: t("priorityHigh"), dot: "var(--as-warm)" },
+                  { value: "medium", label: t("priorityMedium"), dot: "var(--as-ochre)" },
+                  { value: "low", label: t("priorityLow"), dot: "var(--as-ink-muted)" },
+                ]}
+              />
+              {quickTitle.trim() && (
+                <button type="button" onClick={handleQuickAddTask} className="as-btn-primary rounded-lg px-2 py-0.5 text-[11px] font-medium">{t("add")}</button>
+              )}
+            </div>
+            {parsedQuick.hasParsedMeta && (
+              <div data-testid="today-nl-preview" className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                {parsedQuick.dueDate && (
+                  <span className="nl-chip tabular-nums inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium" style={{ backgroundColor: "var(--as-surface-subtle)", color: "var(--as-ink-secondary)" }}>
+                    <CalendarBlank className="h-3 w-3" weight="duotone" />
+                    <span>{formatNlDate(parsedQuick.dueDate)}</span>
+                  </span>
+                )}
+                {parsedQuick.startTime && (
+                  <span className="nl-chip tabular-nums inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium" style={{ backgroundColor: "var(--as-accent-soft)", color: "var(--as-accent-text, var(--as-accent))" }}>
+                    <Clock className="h-3 w-3" weight="duotone" />
+                    <span>{parsedQuick.endTime ? `${parsedQuick.startTime}–${parsedQuick.endTime}` : parsedQuick.startTime}</span>
+                  </span>
+                )}
+                {parsedQuick.priority && (
+                  <span className="nl-chip inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium" style={{ backgroundColor: PRIORITY_TONES[effectiveQuickPriority].bg, color: PRIORITY_TONES[effectiveQuickPriority].color }}>
+                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: PRIORITY_TONES[effectiveQuickPriority].dot }} />
+                    <span>{formatNlPriority(effectiveQuickPriority)}</span>
+                  </span>
+                )}
+                {parsedQuick.tags.map((tg) => (
+                  <span key={tg} className="nl-chip inline-flex items-center rounded-full px-2 py-0.5 font-medium" style={{ backgroundColor: "var(--as-surface-subtle)", color: "var(--as-ink-secondary)" }}>
+                    #{tg}
+                  </span>
+                ))}
+                {parsedQuick.startTime && parsedQuick.endTime && (
+                  <button
+                    type="button"
+                    data-testid="today-nl-sync-calendar"
+                    onClick={() => setSyncNlToCalendar((v) => !v)}
+                    className="ml-auto inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition"
+                    style={
+                      syncNlToCalendar
+                        ? { backgroundColor: "var(--as-accent-soft)", borderColor: "var(--as-accent-border)", color: "var(--as-accent-text, var(--as-accent))" }
+                        : { backgroundColor: "transparent", borderColor: "var(--as-hairline)", color: "var(--as-ink-muted)" }
+                    }
+                  >
+                    <CalendarPlus className="h-3 w-3" weight="duotone" />
+                    <span>{syncNlToCalendar ? (isZh ? "同步排进日历" : "Also schedule") : (isZh ? "仅建待办" : "Task only")}</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
 
@@ -442,6 +521,23 @@ export function TodayView({ store, onNavigate, onOpenNote, onStartFocus, activeF
           </section>
         </div>
       </div>
+      {reviewOpen && (
+        <WeeklyReviewModal
+          workspace={workspace}
+          locale={locale}
+          onClose={() => setReviewOpen(false)}
+          onSaveAsNote={(title, blocks) => {
+            const created = store.createNoteWithBlocks(title, "🗓️", blocks);
+            setReviewOpen(false);
+            onOpenNote(created.id);
+            return created.id;
+          }}
+          onOpenNote={(noteId) => {
+            setReviewOpen(false);
+            onOpenNote(noteId);
+          }}
+        />
+      )}
     </div>
   );
 }

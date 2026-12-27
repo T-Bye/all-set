@@ -1,3 +1,4 @@
+pub mod attachments;
 pub mod brain;
 pub mod extensions;
 pub mod mcp_server;

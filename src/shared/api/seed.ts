@@ -235,6 +235,38 @@ export function createSeedWorkspace(deviceId = "dev-local"): WorkspaceSnapshot {
     bookmarks: DEFAULT_BOOKMARKS.map((b) => ({ ...b, ...meta })),
     prompts: DEFAULT_PROMPTS.map((p) => ({ ...p, ...meta })),
     savedTools: DEFAULT_SAVED_TOOLS.map((s) => ({ ...s, ...meta })),
-    settings: DEFAULT_SETTINGS,
+    calendarSubscriptions: [],
+    settings: { ...DEFAULT_SETTINGS, onboardingCompleted: false },
+  };
+}
+
+export const createInitialWorkspace = createSeedWorkspace;
+
+export function createBlankWorkspace(preserve?: Partial<WorkspaceSnapshot>): WorkspaceSnapshot {
+  const now = Date.now();
+  const prevSettings = preserve?.settings;
+  return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    deviceId: preserve?.deviceId ?? "dev-local",
+    lastModifiedAt: now,
+    tasks: [],
+    events: [],
+    habits: [],
+    notes: [],
+    folders: [],
+    rssFeeds: preserve?.rssFeeds ?? DEFAULT_RSS_FEEDS,
+    bookmarks: [],
+    prompts: [],
+    savedTools: [],
+    calendarSubscriptions: [],
+    settings: {
+      ...DEFAULT_SETTINGS,
+      ...(prevSettings ?? {}),
+      ai: { ...DEFAULT_SETTINGS.ai, ...(prevSettings?.ai ?? {}) },
+      mcpServers: prevSettings?.mcpServers ?? DEFAULT_SETTINGS.mcpServers,
+      sync: { ...DEFAULT_SYNC_SETTINGS, ...(prevSettings?.sync ?? {}) },
+      reminders: { ...DEFAULT_REMINDER_SETTINGS, ...(prevSettings?.reminders ?? {}) },
+      onboardingCompleted: true,
+    },
   };
 }

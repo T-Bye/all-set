@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowSquareOut, ArrowUp, At, CalendarDots, CheckSquare, Clock, Code, Copy, DownloadSimple,
-  FileCode, Folder, FolderPlus, Globe, ListBullets, MagnifyingGlass, Minus, Notebook, Plus, Quotes,
-  Rows, Sparkle, Square, Star, TextHOne, TextHTwo, Trash, UploadSimple, X,
+  ArrowDown, ArrowSquareOut, ArrowUp, At, CalendarDots, Check, CheckSquare, Clock, Code, Copy, DownloadSimple,
+  FileCode, Folder, FolderPlus, Globe, Image as ImageIcon, ListBullets, MagnifyingGlass, MagnifyingGlassPlus,
+  Minus, Notebook, Plus, Quotes, Rows, Sparkle, Square, Star, TextHOne, TextHTwo, Trash, UploadSimple, X,
 } from "@phosphor-icons/react";
 import { DEFAULT_FOLDERS } from "@shared/api/seed";
-import { clipWebpageUrl } from "@shared/api/tauriBridge";
+import { clipWebpageUrl, copyTextNative, readNoteAttachment, saveNoteAttachment } from "@shared/api/tauriBridge";
 import { MoreMenu } from "@shared/components/MoreMenu";
 import { ModalShell, pillStyle } from "@shared/components/UiPrimitives";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
 import type { BlockType, NavTab, NoteBlock } from "@shared/types/workspace";
 import { getEntityRelations, resolveWikilinkTarget } from "@shared/utils/brain";
 import { createId, getTodayISO } from "@shared/utils/date";
+import { tokenizeCode } from "./codeHighlight";
 import { blocksToMarkdown, detectMarkdownPrefix, markdownToBlocks, parseInlineMarkdown } from "./markdown";
 
 interface NotesViewProps {
@@ -22,6 +23,190 @@ interface NotesViewProps {
 }
 
 const EMOJI_CHOICES = ["📝", "📐", "🚀", "📅", "💡", "🎯", "📚", "🌐"];
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const ALLOWED_IMAGE_MIME = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"]);
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result ?? "");
+      const idx = result.indexOf(",");
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("读取图片文件失败"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function NoteImageBlock({
+  path,
+  isZh,
+  onPreview,
+  onDelete,
+}: {
+  path: string;
+  isZh: boolean;
+  onPreview: (src: string) => void;
+  onDelete: () => void;
+}) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setFailed(false);
+    void readNoteAttachment(path)
+      .then((resolved) => {
+        if (!active) return;
+        if (resolved) setSrc(resolved);
+        else setFailed(true);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [path]);
+
+  if (loading) {
+    return (
+      <div className="as-note-img-frame flex h-36 items-center justify-center rounded-xl text-xs" style={{ color: "var(--as-ink-muted)" }}>
+        {isZh ? "正在加载图片..." : "Loading image..."}
+      </div>
+    );
+  }
+
+  if (failed || !src) {
+    return (
+      <div className="as-note-img-frame flex items-center justify-between gap-3 rounded-xl px-3.5 py-3 text-xs" style={{ color: "var(--as-ink-muted)" }}>
+        <span className="flex items-center gap-2 truncate">
+          <ImageIcon className="h-4 w-4 shrink-0" />
+          <span className="truncate">{isZh ? `无法加载本地图片（${path}）` : `Unable to load image (${path})`}</span>
+        </span>
+        <button type="button" onClick={onDelete} className="as-btn-ghost shrink-0 rounded-lg px-2 py-1 text-[11px]">{isZh ? "移除" : "Remove"}</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="as-note-img-frame group/img relative inline-block max-w-full overflow-hidden rounded-xl">
+      <img
+        src={src}
+        alt={isZh ? "笔记图片" : "Note attachment"}
+        loading="lazy"
+        onClick={() => onPreview(src)}
+        className="block max-h-[420px] max-w-full cursor-zoom-in rounded-xl object-contain"
+      />
+      <div className="pointer-events-none absolute top-2 right-2 flex items-center gap-1 opacity-0 transition group-hover/img:pointer-events-auto group-hover/img:opacity-100">
+        <button
+          type="button"
+          title={isZh ? "放大查看" : "Zoom"}
+          onClick={(e) => { e.stopPropagation(); onPreview(src); }}
+          className="flex h-7 w-7 items-center justify-center rounded-lg bg-black/65 text-white backdrop-blur-xs transition hover:bg-black/80"
+        >
+          <MagnifyingGlassPlus className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          title={isZh ? "删除图片" : "Delete image"}
+          onClick={(e) => { e.stopPropagation(); onDelete(); }}
+          className="flex h-7 w-7 items-center justify-center rounded-lg bg-black/65 text-white backdrop-blur-xs transition hover:bg-red-600/90"
+        >
+          <Trash className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function NoteCodeBlock({
+  block,
+  isEditing,
+  isZh,
+  onStartEdit,
+  onEndEdit,
+  onChange,
+}: {
+  block: NoteBlock;
+  isEditing: boolean;
+  isZh: boolean;
+  onStartEdit: () => void;
+  onEndEdit: () => void;
+  onChange: (value: string) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const highlighted = useMemo(() => tokenizeCode(block.content), [block.content]);
+  const showEditor = isEditing || !block.content.trim();
+
+  const handleCopy = () => {
+    void copyTextNative(highlighted.body || block.content).then((ok) => {
+      if (!ok) return;
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    });
+  };
+
+  return (
+    <div className="as-code-block overflow-hidden rounded-xl border">
+      <div className="as-code-header flex items-center justify-between px-3 py-1.5 text-[11px]">
+        <span className="font-mono font-medium tracking-wide uppercase" style={{ color: "var(--as-ink-muted)" }}>
+          {highlighted.label}
+        </span>
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={handleCopy}
+          className="as-btn-ghost inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium"
+        >
+          {copied ? <Check className="h-3 w-3" weight="bold" style={{ color: "var(--as-sage)" }} /> : <Copy className="h-3 w-3" />}
+          <span>{copied ? (isZh ? "已复制" : "Copied") : (isZh ? "复制代码" : "Copy")}</span>
+        </button>
+      </div>
+      {showEditor ? (
+        <textarea
+          autoFocus={isEditing}
+          value={block.content}
+          rows={Math.max(3, block.content.split("\n").length)}
+          spellCheck={false}
+          onFocus={onStartEdit}
+          onBlur={onEndEdit}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Tab") {
+              e.preventDefault();
+              const el = e.currentTarget;
+              const start = el.selectionStart;
+              const end = el.selectionEnd;
+              const next = `${block.content.slice(0, start)}  ${block.content.slice(end)}`;
+              onChange(next);
+              window.requestAnimationFrame(() => {
+                el.selectionStart = el.selectionEnd = start + 2;
+              });
+            }
+          }}
+          placeholder={isZh ? "// 输入代码（首行可写 // lang: ts 指定语言）" : "// Write code (optional first line: // lang: ts)"}
+          className="w-full resize-none bg-transparent px-3.5 py-3 font-mono text-xs leading-relaxed outline-none"
+        />
+      ) : (
+        <pre
+          onClick={onStartEdit}
+          className="as-code-pre cursor-text overflow-x-auto px-3.5 py-3 font-mono text-xs leading-relaxed"
+        >
+          <code>
+            {highlighted.tokens.map((tok, idx) => (
+              <span key={idx} className={`code-tok-${tok.type}`}>{tok.text}</span>
+            ))}
+          </code>
+        </pre>
+      )}
+    </div>
+  );
+}
 
 function InlineMarkdownText({ text, className = "", onWikilink }: { text: string; className?: string; onWikilink?: (target: string) => void }) {
   if (!text.trim()) return <span className={className} style={{ color: "var(--as-ink-muted)" }}>...</span>;
@@ -105,7 +290,20 @@ export function NotesView({ store, activeNoteId, onSelectNote, onNavigate }: Not
   const [clipMemo, setClipMemo] = useState("");
   const [clipping, setClipping] = useState(false);
   const [clipFeedback, setClipFeedback] = useState<string | null>(null);
+  const [isDraggingImage, setIsDraggingImage] = useState(false);
+  const [previewImageSrc, setPreviewImageSrc] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const imageFileInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingImageInsertIndexRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    if (!previewImageSrc) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPreviewImageSrc(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [previewImageSrc]);
 
   const flash = (msg: string) => {
     setClipFeedback(msg);
@@ -121,6 +319,7 @@ export function NotesView({ store, activeNoteId, onSelectNote, onNavigate }: Not
     { type: "quote", label: t("blockQuote"), shortcut: "> ", icon: Quotes },
     { type: "callout", label: t("blockCallout"), shortcut: "!Note", icon: Sparkle },
     { type: "code", label: t("blockCode"), shortcut: "```", icon: Code },
+    { type: "image", label: t("blockImage"), shortcut: "Ctrl+V", icon: ImageIcon },
     { type: "divider", label: t("blockDivider"), shortcut: "---", icon: Minus },
   ];
 
@@ -160,7 +359,13 @@ export function NotesView({ store, activeNoteId, onSelectNote, onNavigate }: Not
 
   const noteStats = useMemo(() => {
     if (!currentNote) return { words: 0, readMinutes: 0 };
-    const text = editorMode === "markdown" ? rawMarkdown : currentNote.blocks.map((b) => b.content).join("\n");
+    const text =
+      editorMode === "markdown"
+        ? rawMarkdown
+        : currentNote.blocks
+            .filter((b) => b.blockType !== "image")
+            .map((b) => b.content)
+            .join("\n");
     const cjk = (text.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g) ?? []).length;
     const latin = (text.replace(/[\u4e00-\u9fff\u3400-\u4dbf]/g, " ").match(/[A-Za-z0-9_'-]+/g) ?? []).length;
     const words = cjk + latin;
@@ -264,8 +469,96 @@ export function NotesView({ store, activeNoteId, onSelectNote, onNavigate }: Not
     e.target.value = "";
   };
 
+  const handleAttachImageFiles = async (files: File[], afterIndex?: number) => {
+    if (!currentNote || !files.length) return;
+    const valid = files.filter((f) => {
+      const mime = (f.type || "").toLowerCase();
+      if (!ALLOWED_IMAGE_MIME.has(mime)) {
+        flash(isZh ? "仅支持 PNG / JPG / WebP / GIF 图片" : "Only PNG, JPG, WebP, or GIF supported");
+        return false;
+      }
+      if (f.size > MAX_IMAGE_BYTES) {
+        flash(isZh ? "单张图片不能超过 10MB" : "Image exceeds 10MB limit");
+        return false;
+      }
+      return true;
+    });
+    if (!valid.length) return;
+
+    const insertedBlocks: NoteBlock[] = [];
+    for (const file of valid) {
+      try {
+        const b64 = await readFileAsBase64(file);
+        const saved = await saveNoteAttachment(b64, file.type || "image/png", file.name);
+        insertedBlocks.push({
+          id: createId("b"),
+          blockType: "image",
+          content: saved.relativePath,
+        });
+      } catch (err) {
+        flash(
+          isZh
+            ? `保存图片失败：${err instanceof Error ? err.message : String(err)}`
+            : `Failed to save image: ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+    }
+    if (!insertedBlocks.length) return;
+
+    const activeIdx =
+      afterIndex !== undefined
+        ? afterIndex
+        : editingBlockId
+          ? currentNote.blocks.findIndex((b) => b.id === editingBlockId)
+          : -1;
+    const next = [...currentNote.blocks];
+    const insertAt = activeIdx >= 0 ? activeIdx + 1 : next.length;
+    next.splice(insertAt, 0, ...insertedBlocks);
+    updateBlocks(next);
+    flash(
+      isZh
+        ? insertedBlocks.length === 1 ? "已插入本地图片" : `已插入 ${insertedBlocks.length} 张本地图片`
+        : insertedBlocks.length === 1 ? "Image attached" : `${insertedBlocks.length} images attached`
+    );
+  };
+
+  const handleImageFileInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    const afterIdx = pendingImageInsertIndexRef.current;
+    pendingImageInsertIndexRef.current = undefined;
+    e.target.value = "";
+    if (files.length) await handleAttachImageFiles(files, afterIdx);
+  };
+
+  const handleEditorPaste = (e: React.ClipboardEvent) => {
+    if (!currentNote || editorMode !== "blocks") return;
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const imageFiles = items
+      .filter((it) => it.kind === "file" && it.type.startsWith("image/"))
+      .map((it) => it.getAsFile())
+      .filter((f): f is File => Boolean(f));
+    if (!imageFiles.length) return;
+    e.preventDefault();
+    void handleAttachImageFiles(imageFiles);
+  };
+
+  const handleEditorDrop = (e: React.DragEvent) => {
+    setIsDraggingImage(false);
+    if (!currentNote || editorMode !== "blocks") return;
+    const files = Array.from(e.dataTransfer?.files ?? []).filter((f) => f.type.startsWith("image/"));
+    if (!files.length) return;
+    e.preventDefault();
+    void handleAttachImageFiles(files);
+  };
+
   const handleInsertBlock = (type: BlockType, afterIndex?: number) => {
     if (!currentNote) return;
+    if (type === "image") {
+      pendingImageInsertIndexRef.current = afterIndex;
+      setInsertMenuOpen(false);
+      imageFileInputRef.current?.click();
+      return;
+    }
     const newBlock: NoteBlock = { id: createId("b"), blockType: type, content: "", checked: type === "todo" ? false : undefined };
     const next = [...currentNote.blocks];
     if (afterIndex !== undefined) next.splice(afterIndex + 1, 0, newBlock); else next.push(newBlock);
@@ -288,6 +581,14 @@ export function NotesView({ store, activeNoteId, onSelectNote, onNavigate }: Not
 
   const handleChangeBlockType = (blockId: string, nextType: BlockType) => {
     if (!currentNote) return;
+    if (nextType === "image") {
+      const idx = currentNote.blocks.findIndex((b) => b.id === blockId);
+      updateBlocks(currentNote.blocks.map((b) => (b.id === blockId && b.content.startsWith("/") ? { ...b, content: "" } : b)));
+      setSlashBlockId(null);
+      pendingImageInsertIndexRef.current = idx >= 0 ? idx : undefined;
+      imageFileInputRef.current?.click();
+      return;
+    }
     updateBlocks(currentNote.blocks.map((b) => (b.id === blockId ? { ...b, blockType: nextType, content: b.content.startsWith("/") ? "" : b.content, checked: nextType === "todo" ? Boolean(b.checked) : undefined } : b)));
     setSlashBlockId(null);
   };
@@ -345,6 +646,7 @@ export function NotesView({ store, activeNoteId, onSelectNote, onNavigate }: Not
         </div>
 
         <input ref={fileInputRef} type="file" multiple accept=".md,.markdown,.txt" onChange={(e) => void handleImportMdFile(e)} className="hidden" />
+        <input ref={imageFileInputRef} type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => void handleImageFileInputChange(e)} className="hidden" />
         <button
           type="button"
           data-testid="notes-web-clip-btn"
@@ -523,6 +825,19 @@ export function NotesView({ store, activeNoteId, onSelectNote, onNavigate }: Not
                   </div>
 
                   {editorMode === "blocks" && (
+                    <button
+                      type="button"
+                      data-testid="notes-insert-image-btn"
+                      onClick={() => handleInsertBlock("image")}
+                      title={isZh ? "插入图片（或直接 Ctrl+V 粘贴截图）" : "Insert image (or paste with Ctrl+V)"}
+                      className="as-btn-ghost flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5" />
+                      <span>{t("blockImage")}</span>
+                    </button>
+                  )}
+
+                  {editorMode === "blocks" && (
                     <div className="relative">
                       <button type="button" data-testid="notes-insert-block-btn" onClick={() => setInsertMenuOpen((v) => !v)} className="as-btn-ghost flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium">
                         <Plus className="h-3.5 w-3.5" /><span>{t("insertBlock")}</span>
@@ -562,7 +877,20 @@ export function NotesView({ store, activeNoteId, onSelectNote, onNavigate }: Not
                 className="as-input min-h-[420px] flex-1 resize-none rounded-xl p-4 font-mono text-sm leading-relaxed"
               />
             ) : (
-              <div className="flex-1 space-y-2 overflow-y-auto pr-1">
+              <div
+                onPaste={handleEditorPaste}
+                onDragOver={(e) => {
+                  if (Array.from(e.dataTransfer?.items ?? []).some((it) => it.kind === "file" && it.type.startsWith("image/"))) {
+                    e.preventDefault();
+                    setIsDraggingImage(true);
+                  }
+                }}
+                onDragLeave={(e) => {
+                  if (e.currentTarget === e.target) setIsDraggingImage(false);
+                }}
+                onDrop={handleEditorDrop}
+                className={`flex-1 space-y-2 overflow-y-auto rounded-xl pr-1 transition ${isDraggingImage ? "ring-2 ring-dashed ring-[var(--as-accent)]" : ""}`}
+              >
                 {currentNote.blocks.map((block, index) => {
                   const isEditing = editingBlockId === block.id;
                   const linked = resolveLinkedEntity(block.linkedEntityId);
@@ -577,10 +905,22 @@ export function NotesView({ store, activeNoteId, onSelectNote, onNavigate }: Not
                         <div className="min-w-0 flex-1">
                           {block.blockType === "divider" ? (
                             <hr className="my-2 border-t" style={{ borderColor: "var(--as-border-strong)" }} />
+                          ) : block.blockType === "image" ? (
+                            <NoteImageBlock
+                              path={block.content}
+                              isZh={isZh}
+                              onPreview={(src) => setPreviewImageSrc(src)}
+                              onDelete={() => handleDeleteBlock(block.id)}
+                            />
                           ) : block.blockType === "code" ? (
-                            <div className="rounded-xl border p-3 font-mono text-xs" style={{ backgroundColor: "var(--as-surface-subtle)", borderColor: "var(--as-border-strong)" }}>
-                              <textarea value={block.content} rows={Math.max(2, block.content.split("\n").length)} onChange={(e) => handleBlockContentChange(block, e.target.value)} placeholder="// Code block..." className="w-full resize-none bg-transparent font-mono text-xs leading-relaxed outline-none" />
-                            </div>
+                            <NoteCodeBlock
+                              block={block}
+                              isEditing={isEditing}
+                              isZh={isZh}
+                              onStartEdit={() => setEditingBlockId(block.id)}
+                              onEndEdit={() => setEditingBlockId((cur) => (cur === block.id ? null : cur))}
+                              onChange={(val) => handleBlockContentChange(block, val)}
+                            />
                           ) : (
                             <div
                               className={`flex items-start gap-2 ${block.blockType === "quote" ? "border-l-3 pl-3 italic" : block.blockType === "callout" ? "rounded-xl border p-3" : ""}`}
@@ -696,6 +1036,30 @@ export function NotesView({ store, activeNoteId, onSelectNote, onNavigate }: Not
           </>
         )}
       </section>
+
+      {previewImageSrc && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPreviewImageSrc(null)}
+          className="as-note-img-lightbox fixed inset-0 z-50 flex items-center justify-center p-6"
+        >
+          <button
+            type="button"
+            aria-label={isZh ? "关闭预览" : "Close preview"}
+            onClick={() => setPreviewImageSrc(null)}
+            className="absolute top-4 right-4 flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-sm transition hover:bg-white/25"
+          >
+            <X className="h-4 w-4" weight="bold" />
+          </button>
+          <img
+            src={previewImageSrc}
+            alt={isZh ? "放大预览" : "Image preview"}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[88vh] max-w-[90vw] rounded-2xl object-contain shadow-2xl"
+          />
+        </div>
+      )}
 
       {clipModalOpen && (
         <ModalShell onClose={() => setClipModalOpen(false)}>

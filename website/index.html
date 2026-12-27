@@ -3,119 +3,315 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
     <meta
       name="description"
-      content="All Set — 把今天、日历、任务、习惯、笔记与收藏收进同一个安静窗口。每一天，从容就绪。（开源免费）"
+      content="All Set — 把今天、日历、任务、习惯、笔记与收藏收进同一个安静窗口。支持自然语言速记、周复盘、日历订阅、网页剪藏与笔记贴图，免费开源，数据只留在你自己的电脑里。"
     />
     <link rel="icon" type="image/png" href="./favicon.png" />
     <link rel="apple-touch-icon" href="./app-icon.png" />
     <title>All Set · 每一天，从容就绪</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("allset-theme");
+          if (saved === "light") {
+            document.documentElement.classList.remove("dark");
+            document.querySelector('meta[name="color-scheme"]').content = "light";
+          } else if (saved === "dark") {
+            document.documentElement.classList.add("dark");
+            document.querySelector('meta[name="color-scheme"]').content = "dark";
+          }
+        } catch (_) {}
+      })();
+    </script>
     <style>
       /* Brand Theme: Crimson Noir (朱砂玄墨) */
       :root {
         color-scheme: light;
-        --bg: #f8f6f3; --surface: #ffffff; --subtle: #f2efea; --border: #e8e3dc;
-        --ink: #151414; --muted: #5f5a54; --accent: #c92a2a; --accent-soft: #fdecec;
-        --accent-fg: #ffffff; --warm: #c96a2b; --warm-soft: #fcf0e6;
-        --sage: #2a7b62; --sage-soft: #e8f5f0;
-        --shadow: 0 24px 60px -18px rgba(21, 20, 20, .12);
+        --bg: #f8f6f3;
+        --surface: #ffffff;
+        --subtle: #f2efea;
+        --border: #e6e0d8;
+        --ink: #151414;
+        --muted: #5f5a54;
+        --accent: #c92a2a;
+        --accent-soft: #fdecec;
+        --accent-fg: #ffffff;
+        --warm: #c96a2b;
+        --warm-soft: #fcf0e6;
+        --sage: #2a7b62;
+        --sage-soft: #e8f5f0;
+        --shadow: 0 26px 64px -20px rgba(21, 20, 20, 0.14);
+        --shot-ring: 0 1px 0 rgba(255, 255, 255, 0.7) inset;
       }
+
       html.dark {
         color-scheme: dark;
-        --bg: #0b0b0d; --surface: #131317; --subtle: #1a1a20; --border: #23232a;
-        --ink: #f4f2ee; --muted: #a6a29c; --accent: #d6363c; --accent-soft: rgba(214, 54, 60, .16);
-        --accent-fg: #ffffff; --warm: #e09f5a; --warm-soft: rgba(224, 159, 90, .15);
-        --sage: #46b88e; --sage-soft: rgba(70, 184, 142, .15);
-        --shadow: 0 28px 68px -18px rgba(0, 0, 0, .55);
+        --bg: #0b0b0d;
+        --surface: #131317;
+        --subtle: #1a1a20;
+        --border: #25252e;
+        --ink: #f4f2ee;
+        --muted: #a6a29c;
+        --accent: #d6363c;
+        --accent-soft: rgba(214, 54, 60, 0.18);
+        --accent-fg: #ffffff;
+        --warm: #e09f5a;
+        --warm-soft: rgba(224, 159, 90, 0.15);
+        --sage: #46b88e;
+        --sage-soft: rgba(70, 184, 142, 0.16);
+        --shadow: 0 32px 76px -18px rgba(0, 0, 0, 0.65);
+        --shot-ring: 0 1px 0 rgba(255, 255, 255, 0.06) inset;
       }
 
       * { box-sizing: border-box; margin: 0; padding: 0; }
       body {
-        background: var(--bg); color: var(--ink);
+        background: var(--bg);
+        color: var(--ink);
         font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
         line-height: 1.65;
         -webkit-font-smoothing: antialiased;
       }
       .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
       header {
-        position: sticky; top: 0; z-index: 20;
+        position: sticky;
+        top: 0;
+        z-index: 20;
         backdrop-filter: blur(14px);
         background: color-mix(in srgb, var(--bg) 84%, transparent);
         border-bottom: 1px solid var(--border);
       }
-      .nav { display: flex; align-items: center; justify-content: space-between; min-height: 64px; gap: 12px; flex-wrap: wrap; padding: 8px 0; }
-      .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: -0.02em; color: var(--ink); text-decoration: none; }
+      .nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 64px;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 8px 0;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 17px;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+        text-decoration: none;
+      }
       .logo {
-        width: 32px; height: 32px; border-radius: 9px;
-        object-fit: cover; display: block;
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        object-fit: cover;
+        display: block;
       }
       .nav-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
       .btn {
-        display: inline-flex; align-items: center; gap: 8px;
-        padding: 8px 15px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
-        text-decoration: none; cursor: pointer; border: 1px solid transparent;
-        transition: opacity .15s, transform .15s, border-color .15s, background .15s;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 8px 15px;
+        border-radius: 999px;
+        font-size: 13.5px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: opacity 0.15s, transform 0.15s, border-color 0.15s, background 0.15s;
       }
-      .btn:hover { opacity: .94; transform: translateY(-1px); }
+      .btn:hover { opacity: 0.94; transform: translateY(-1px); }
+      .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       .btn-primary { background: var(--accent); color: var(--accent-fg); }
+      .btn-primary.btn-lg { padding: 12px 24px; font-size: 15px; }
       .btn-ghost { background: var(--surface); color: var(--ink); border-color: var(--border); }
 
-      .hero { padding: 72px 0 44px; text-align: center; }
+      .hero { padding: 64px 0 40px; text-align: center; }
+      .version-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 13px;
+        border-radius: 999px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 12.5px;
+        font-weight: 600;
+        margin-bottom: 18px;
+      }
+      .version-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent);
+        display: inline-block;
+      }
       .hero h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.15; letter-spacing: -0.03em; }
-      .hero .lead { max-width: 640px; margin: 18px auto 28px; color: var(--muted); font-size: 16.5px; }
-      .hero-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; }
-      .hero-meta { margin-top: 16px; font-size: 13px; color: var(--muted); }
+      .hero .lead { max-width: 650px; margin: 16px auto 26px; color: var(--muted); font-size: 16.5px; }
 
-      .window-frame {
-        margin-top: 40px;
-        background: var(--surface); border: 1px solid var(--border);
-        border-radius: 22px; overflow: hidden;
-        box-shadow: var(--shadow);
+      .download-box { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+      .hero-actions { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px; }
+      .other-platforms {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px 10px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .other-platforms a {
+        color: var(--ink);
+        text-decoration: none;
+        font-weight: 500;
+        padding: 2px 4px;
+        border-radius: 6px;
+      }
+      .other-platforms a:hover { color: var(--accent); text-decoration: underline; }
+      .other-platforms .sep { opacity: 0.45; }
+      .hero-meta { margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+
+      /* Interactive Screenshot Showcase */
+      .showcase { margin-top: 38px; }
+      .tab-bar-wrap {
+        display: flex;
+        justify-content: center;
+        margin-bottom: 16px;
+      }
+      .tablist {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px;
+        border-radius: 999px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        overflow-x: auto;
+        max-width: 100%;
+        scrollbar-width: none;
+        scroll-snap-type: inline proximity;
+      }
+      .tablist::-webkit-scrollbar { display: none; }
+      .tab-btn {
+        position: relative;
+        flex: none;
+        scroll-snap-align: start;
+        background: transparent;
+        color: var(--muted);
+        border: 1px solid transparent;
+        border-radius: 999px;
+        padding: 7px 16px;
+        font-size: 13.5px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: color 0.15s, background 0.15s, border-color 0.15s;
+      }
+      .tab-btn:hover { color: var(--ink); }
+      .tab-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .tab-btn[aria-selected="true"] {
+        background: var(--accent-soft);
+        color: var(--accent);
+        border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+      }
+      .tab-btn[aria-selected="true"]::after {
+        content: "";
+        position: absolute;
+        left: 18px;
+        right: 18px;
+        bottom: 3px;
+        border-block-end: 2px solid var(--accent);
+        border-radius: 2px;
+      }
+
+      .stage-frame {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 22px;
+        padding: 10px;
+        box-shadow: var(--shadow), var(--shot-ring);
+      }
+      .stage-viewport {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        border-radius: 14px;
+        overflow: hidden;
+        background: var(--subtle);
+        border: 1px solid var(--border);
+      }
+      .stage-viewport [role="tabpanel"] {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .stage-viewport [role="tabpanel"][hidden] {
+        display: none;
+      }
+      .shot-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      /* Today screenshot follows Light / Dark mode seamlessly */
+      .shot-today-light { display: block; }
+      .shot-today-dark { display: none; }
+      html.dark .shot-today-light { display: none; }
+      html.dark .shot-today-dark { display: block; }
+
+      .stage-caption {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 12px 8px 4px;
+        font-size: 13px;
+        color: var(--muted);
         text-align: left;
       }
-      .window-bar {
-        display: flex; align-items: center; justify-content: space-between;
-        padding: 11px 16px; border-bottom: 1px solid var(--border);
-        background: var(--subtle); font-size: 12.5px; color: var(--muted);
+      .stage-caption-hint {
+        font-size: 12px;
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: var(--subtle);
+        color: var(--muted);
       }
-      .window-bar-left { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--ink); }
-      .window-bar-pill {
-        display: inline-flex; align-items: center; gap: 6px;
-        padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
-        background: var(--sage-soft); color: var(--sage);
-      }
-      .window-controls { display: flex; align-items: center; gap: 10px; font-size: 12px; opacity: .7; }
-
-      .mockup {
-        padding: 16px;
-        display: grid; grid-template-columns: 168px 1fr 1fr; gap: 14px;
-      }
-      @media (max-width: 820px) { .mockup { grid-template-columns: 1fr; } }
-      .mock-side { background: var(--subtle); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 4px; }
-      .mock-nav { padding: 7px 10px; border-radius: 10px; font-size: 13px; color: var(--muted); font-weight: 500; }
-      .mock-nav.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-      .mock-panel { background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
-      .mock-title { font-size: 13px; font-weight: 700; margin-bottom: 10px; }
-      .mock-item {
-        background: var(--surface); border: 1px solid var(--border);
-        border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px;
-      }
-      .mock-item:last-child { margin-bottom: 0; }
-      .mock-tag {
-        display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 99px;
-        font-size: 11px; font-weight: 600; background: var(--warm-soft); color: var(--warm);
-      }
-      .mock-tag.sage { background: var(--sage-soft); color: var(--sage); }
 
       section { padding: 60px 0; }
       .sec-title { font-size: 28px; font-weight: 700; text-align: center; margin-bottom: 10px; letter-spacing: -0.02em; }
-      .sec-sub { text-align: center; color: var(--muted); font-size: 15px; margin-bottom: 34px; }
+      .sec-sub { text-align: center; color: var(--muted); font-size: 15px; margin-bottom: 34px; max-width: 660px; margin-inline: auto; }
       .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-      @media (max-width: 820px) { .grid-3 { grid-template-columns: 1fr; } }
-      .card {
-        background: var(--surface); border: 1px solid var(--border);
-        border-radius: 18px; padding: 24px;
+      @media (max-width: 820px) {
+        .grid-3 { grid-template-columns: 1fr; }
+        .hero { padding: 48px 0 32px; }
+        .stage-frame { border-radius: 16px; padding: 6px; }
+        .stage-viewport { border-radius: 11px; }
       }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 24px;
+      }
+      .card-badge {
+        display: inline-block;
+        margin-bottom: 10px;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 600;
+        background: var(--warm-soft);
+        color: var(--warm);
+      }
+      .card-badge.sage { background: var(--sage-soft); color: var(--sage); }
       .card h3 { font-size: 16px; margin-bottom: 8px; }
       .card p { font-size: 14px; color: var(--muted); }
       .price { font-size: 26px; font-weight: 800; margin: 10px 0; color: var(--accent); letter-spacing: -0.02em; }
@@ -130,22 +326,28 @@
     <header>
       <div class="wrap nav">
         <a href="#" class="brand">
-          <img src="./app-icon.png" alt="All Set" class="logo" />
+          <img src="./app-icon.png" alt="All Set" class="logo" width="32" height="32" />
           <span>All Set</span>
         </a>
         <div class="nav-links">
           <a href="#features" class="btn btn-ghost" data-zh="功能" data-en="Features">功能</a>
+          <a href="#whats-new" class="btn btn-ghost" data-zh="亮点" data-en="Highlights">亮点</a>
           <a href="#opensource" class="btn btn-ghost" data-zh="开源" data-en="Open Source">开源</a>
           <a href="https://github.com/T-Bye/all-set" target="_blank" rel="noreferrer" class="btn btn-ghost">GitHub</a>
-          <button id="modeBtn" class="btn btn-ghost" data-zh="浅色" data-en="Light">浅色</button>
-          <button id="langBtn" class="btn btn-ghost">EN</button>
-          <a href="https://github.com/T-Bye/all-set/releases/latest" target="_blank" rel="noreferrer" class="btn btn-primary" data-zh="下载桌面版" data-en="Download">下载桌面版</a>
+          <button id="modeBtn" type="button" class="btn btn-ghost" data-zh="浅色" data-en="Light">浅色</button>
+          <button id="langBtn" type="button" class="btn btn-ghost">EN</button>
+          <a id="headerDownload" href="https://github.com/T-Bye/all-set/releases/latest" target="_blank" rel="noreferrer" class="btn btn-primary" data-zh="下载桌面版" data-en="Download">下载桌面版</a>
         </div>
       </div>
     </header>
 
     <main class="wrap">
       <div class="hero">
+        <div class="version-pill">
+          <span class="version-dot" aria-hidden="true"></span>
+          <span id="versionLabel" data-zh="免费开源桌面应用 · 支持 Windows / macOS / Linux" data-en="Free &amp; Open-Source Desktop App · Win / Mac / Linux">免费开源桌面应用 · 支持 Windows / macOS / Linux</span>
+        </div>
+
         <h1 data-zh="每一天，从容就绪。" data-en="Every Day, Calmly All Set.">
           每一天，从容就绪。
         </h1>
@@ -154,60 +356,173 @@
            data-en="Bring Today, Calendar, Tasks, Habits, Notes, and Saved (Bookmarks, Prompts, MCP, Skills &amp; Feeds) into one quiet window. Fast, local-first, and ready whenever inspiration strikes with Alt+Space.">
           把今天、日历、任务、习惯、笔记与收藏（网站、提示语、MCP、Skill 与订阅）收进同一个安静窗口。打开即用，数据只留在你自己的电脑里，按下 Alt+Space 随时记下灵感。
         </p>
-        <div class="hero-actions" id="download">
-          <a href="https://github.com/T-Bye/all-set/releases/latest" target="_blank" rel="noreferrer" class="btn btn-primary" data-zh="下载 Windows 版 (.exe / .msi)" data-en="Download for Windows">下载 Windows 版 (.exe / .msi)</a>
-          <a href="https://github.com/T-Bye/all-set/releases/latest" target="_blank" rel="noreferrer" class="btn btn-ghost" data-zh="下载 macOS 版 (.dmg)" data-en="Download for macOS">下载 macOS 版 (.dmg)</a>
-          <a href="https://github.com/T-Bye/all-set/releases/latest" target="_blank" rel="noreferrer" class="btn btn-ghost" data-zh="下载 Linux 版 (.AppImage / .deb)" data-en="Download for Linux">下载 Linux 版 (.AppImage / .deb)</a>
-        </div>
-        <p class="hero-meta"
-           data-zh="免费开源 · 无需账号 · 右下角托盘常驻 · 支持自动提醒并一键更新"
-           data-en="Free &amp; Open Source · No Account Needed · System Tray Ready · One-Click Updates">
-          免费开源 · 无需账号 · 右下角托盘常驻 · 支持自动提醒并一键更新
-        </p>
 
-        <div class="window-frame">
-          <div class="window-bar">
-            <div class="window-bar-left">
-              <span data-zh="今天 · 无边框一体化窗口" data-en="Today · Frameless Desktop Window">今天 · 无边框一体化窗口</span>
-              <span class="window-bar-pill" data-zh="专注计时 25:00" data-en="Focus 25:00">专注计时 25:00</span>
-            </div>
-            <div class="window-controls" aria-hidden="true">
-              <span>—</span><span>□</span><span>×</span>
+        <div class="download-box" id="download">
+          <div class="hero-actions">
+            <a id="primaryDownload" href="https://github.com/T-Bye/all-set/releases/latest" target="_blank" rel="noreferrer" class="btn btn-primary btn-lg">
+              下载 Windows 安装包（.exe）
+            </a>
+            <a href="https://github.com/T-Bye/all-set" target="_blank" rel="noreferrer" class="btn btn-ghost btn-lg" data-zh="查看开源代码" data-en="View on GitHub">
+              查看开源代码
+            </a>
+          </div>
+
+          <div class="other-platforms">
+            <span data-zh="其他平台：" data-en="Other platforms:">其他平台：</span>
+            <span>
+              Windows (<a id="dlWinExe" href="https://github.com/T-Bye/all-set/releases/latest" target="_blank" rel="noreferrer">.exe</a>
+              /
+              <a id="dlWinMsi" href="https://github.com/T-Bye/all-set/releases/latest" target="_blank" rel="noreferrer">.msi</a>)
+            </span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span>
+              macOS (<a id="dlMacDmg" href="https://github.com/T-Bye/all-set/releases/latest" target="_blank" rel="noreferrer">.dmg</a>)
+            </span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span>
+              Linux (<a id="dlLinuxAppImage" href="https://github.com/T-Bye/all-set/releases/latest" target="_blank" rel="noreferrer">.AppImage</a>
+              /
+              <a id="dlLinuxDeb" href="https://github.com/T-Bye/all-set/releases/latest" target="_blank" rel="noreferrer">.deb</a>)
+            </span>
+          </div>
+
+          <p class="hero-meta"
+             data-zh="无需账号 · 无广告无会员 · 右下角托盘常驻 · 支持自动提醒并一键更新"
+             data-en="No Account Needed · No Ads or Paywalls · System Tray Ready · One-Click Updates">
+            无需账号 · 无广告无会员 · 右下角托盘常驻 · 支持自动提醒并一键更新
+          </p>
+        </div>
+
+        <div class="showcase">
+          <div class="tab-bar-wrap">
+            <div class="tablist" role="tablist" focusgroup="tablist nomemory" aria-label="界面预览场景" data-aria-zh="界面预览场景" data-aria-en="App screenshot views">
+              <button type="button" role="tab" class="tab-btn" id="tab-today" aria-selected="true" focusgroupstart data-panel="panel-today" data-zh="今天总览" data-en="Today">今天总览</button>
+              <button type="button" role="tab" class="tab-btn" id="tab-calendar" aria-selected="false" tabindex="-1" data-panel="panel-calendar" data-zh="拖拽日历" data-en="Calendar">拖拽日历</button>
+              <button type="button" role="tab" class="tab-btn" id="tab-tasks" aria-selected="false" tabindex="-1" data-panel="panel-tasks" data-zh="任务与专注" data-en="Tasks &amp; Focus">任务与专注</button>
+              <button type="button" role="tab" class="tab-btn" id="tab-notes" aria-selected="false" tabindex="-1" data-panel="panel-notes" data-zh="双链笔记" data-en="Notes">双链笔记</button>
+              <button type="button" role="tab" class="tab-btn" id="tab-assistant" aria-selected="false" tabindex="-1" data-panel="panel-assistant" data-zh="会前小助手" data-en="Assistant">会前小助手</button>
             </div>
           </div>
 
-          <div class="mockup">
-            <div class="mock-side">
-              <div class="mock-nav active" data-zh="今天" data-en="Today">今天</div>
-              <div class="mock-nav" data-zh="日历" data-en="Calendar">日历</div>
-              <div class="mock-nav" data-zh="任务" data-en="Tasks">任务</div>
-              <div class="mock-nav" data-zh="习惯" data-en="Habits">习惯</div>
-              <div class="mock-nav" data-zh="笔记" data-en="Notes">笔记</div>
-              <div class="mock-nav" data-zh="收藏" data-en="Saved">收藏</div>
+          <div class="stage-frame">
+            <div class="stage-viewport">
+              <div role="tabpanel" id="panel-today" aria-labelledby="tab-today" tabindex="0">
+                <img
+                  src="./screenshots/today-dark.png"
+                  alt="All Set 今天总览（玄墨深色模式）"
+                  class="shot-img shot-today-dark"
+                  width="1024"
+                  height="640"
+                  fetchpriority="high"
+                  decoding="async"
+                />
+                <img
+                  src="./screenshots/today-light.png"
+                  alt="All Set 今天总览（暖宣浅色模式）"
+                  class="shot-img shot-today-light"
+                  width="1024"
+                  height="640"
+                  fetchpriority="low"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+
+              <div role="tabpanel" id="panel-calendar" aria-labelledby="tab-calendar" hidden>
+                <img
+                  src="./screenshots/calendar-week.png"
+                  alt="All Set 拖拽排期日历周视图"
+                  class="shot-img"
+                  width="1024"
+                  height="640"
+                  fetchpriority="low"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+
+              <div role="tabpanel" id="panel-tasks" aria-labelledby="tab-tasks" hidden>
+                <img
+                  src="./screenshots/tasks-kanban.png"
+                  alt="All Set 任务看板与专注计时"
+                  class="shot-img"
+                  width="1024"
+                  height="640"
+                  fetchpriority="low"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+
+              <div role="tabpanel" id="panel-notes" aria-labelledby="tab-notes" hidden>
+                <img
+                  src="./screenshots/notes-graph.png"
+                  alt="All Set 双链笔记与反向链接"
+                  class="shot-img"
+                  width="1024"
+                  height="640"
+                  fetchpriority="low"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+
+              <div role="tabpanel" id="panel-assistant" aria-labelledby="tab-assistant" hidden>
+                <img
+                  src="./screenshots/ai-briefing.png"
+                  alt="All Set 会前简报与个人小助手"
+                  class="shot-img"
+                  width="1024"
+                  height="640"
+                  fetchpriority="low"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
             </div>
-            <div class="mock-panel">
-              <div class="mock-title" data-zh="今天要做" data-en="Today's Tasks">今天要做</div>
-              <div class="mock-item">
-                <div data-zh="梳理本周重点，安排好上午的专注时段" data-en="Plan weekly priorities and morning focus blocks">梳理本周重点，安排好上午的专注时段</div>
-                <span class="mock-tag" data-zh="重要 · 10:00" data-en="High · 10:00">重要 · 10:00</span>
-              </div>
-              <div class="mock-item">
-                <div data-zh="把订阅里的好文章存进笔记慢慢读" data-en="Save favorite articles into notes for later">把订阅里的好文章存进笔记慢慢读</div>
-                <span class="mock-tag sage" data-zh="习惯 · 连续 14 天" data-en="Habit · 14-day streak">习惯 · 连续 14 天</span>
-              </div>
-            </div>
-            <div class="mock-panel">
-              <div class="mock-title" data-zh="时间轴（拖入待办即可排期）" data-en="Timeline (Drag Tasks to Schedule)">时间轴（拖入待办即可排期）</div>
-              <div class="mock-item" style="background: var(--accent-soft); border-color: var(--accent);">
-                <strong>10:00 – 11:30</strong> · <span data-zh="上午深度专注" data-en="Morning Deep Work">上午深度专注</span>
-              </div>
-              <div class="mock-item" style="background: var(--warm-soft);">
-                <strong>14:00 – 15:00</strong> · <span data-zh="方案轻沟通（系统通知提醒）" data-en="Project Sync (Desktop Reminder)">方案轻沟通（系统通知提醒）</span>
-              </div>
+
+            <div class="stage-caption">
+              <span id="stageCaptionText">今天总览：待办、时间轴、习惯打卡与随手记同屏呈现，点击右上角可随时切换暖宣浅色 / 玄墨深色。</span>
+              <span class="stage-caption-hint" id="stageThemeHint" data-zh="当前：玄墨深色" data-en="Theme: Obsidian Dark">当前：玄墨深色</span>
             </div>
           </div>
         </div>
       </div>
+
+      <section id="whats-new">
+        <h2 class="sec-title" data-zh="更懂日常节奏的贴心升级" data-en="Thoughtful Upgrades for Your Daily Flow">更懂日常节奏的贴心升级</h2>
+        <p class="sec-sub"
+           data-zh="不用记繁琐表单，也不用频繁切换软件——动笔就记录，到了周末一键回顾收获。"
+           data-en="Skip tedious forms and tab-hopping—jot things naturally and wrap up every week with clarity.">
+          不用记繁琐表单，也不用频繁切换软件——动笔就记录，到了周末一键回顾收获。
+        </p>
+        <div class="grid-3">
+          <div class="card">
+            <span class="card-badge" data-zh="自然语言速记" data-en="Natural Capture">自然语言速记</span>
+            <h3 data-zh="像说话一样记日程和待办" data-en="Capture Plans in Plain Words">像说话一样记日程和待办</h3>
+            <p data-zh="随手输入「明早9点 方案碰头 1小时 !高」，自动识别时间、时长、优先级与标签，回车就安排好。"
+               data-en="Type “Tomorrow 9am design review 1h !high” and All Set automatically picks up the time, duration, priority, and tags.">
+              随手输入「明早9点 方案碰头 1小时 !高」，自动识别时间、时长、优先级与标签，回车就安排好。
+            </p>
+          </div>
+          <div class="card">
+            <span class="card-badge sage" data-zh="一键周复盘" data-en="Weekly Review">一键周复盘</span>
+            <h3 data-zh="本周收获，一眼看清" data-en="See Your Week at a Glance">本周收获，一眼看清</h3>
+            <p data-zh="自动汇总本周完成的任务、日历投入时长、习惯连胜与新写笔记，还能一键保存为周复盘笔记。"
+               data-en="Automatically gathers completed tasks, scheduled hours, habit streaks, and fresh notes—ready to save as a weekly review note.">
+              自动汇总本周完成的任务、日历投入时长、习惯连胜与新写笔记，还能一键保存为周复盘笔记。
+            </p>
+          </div>
+          <div class="card">
+            <span class="card-badge" data-zh="日历订阅 · 网页剪藏 · 笔记贴图" data-en="Calendar Feeds · Web Clipper · Images">日历订阅 · 网页剪藏 · 笔记贴图</span>
+            <h3 data-zh="外部日程与灵感随手收拢" data-en="Bring Schedules, Pages &amp; Images Together">外部日程与灵感随手收拢</h3>
+            <p data-zh="支持订阅外部日历同屏查看，浏览网页一键剪藏正文，截图直接粘贴进笔记并随本地目录安心备份。"
+               data-en="Subscribe to external calendars, clip web articles in one click, and paste screenshots straight into local notes.">
+              支持订阅外部日历同屏查看，浏览网页一键剪藏正文，截图直接粘贴进笔记并随本地目录安心备份。
+            </p>
+          </div>
+        </div>
+      </section>
 
       <section id="features">
         <h2 class="sec-title" data-zh="安静顺手的日常体验" data-en="Crafted for Calm Everyday Focus">安静顺手的日常体验</h2>
@@ -226,15 +541,15 @@
           </div>
           <div class="card">
             <h3 data-zh="流畅笔记与习惯坚持" data-en="Connected Notes &amp; Habits">流畅笔记与习惯坚持</h3>
-            <p data-zh="支持网页正文摘录、双链互相关联与 28 天习惯热力图，日常灵感、知识积累与打卡连胜一目了然。"
-               data-en="Clip web articles, connect ideas with bidirectional links, and track daily streaks with a calm 28-day habit heatmap.">
-              支持网页正文摘录、双链互相关联与 28 天习惯热力图，日常灵感、知识积累与打卡连胜一目了然。
+            <p data-zh="支持网页正文摘录、粘贴本地图片、双链互相关联与 28 天习惯热力图，灵感与坚持一目了然。"
+               data-en="Clip web articles, paste local images, connect ideas with bidirectional links, and track daily streaks on a 28-day heatmap.">
+              支持网页正文摘录、粘贴本地图片、双链互相关联与 28 天习惯热力图，灵感与坚持一目了然。
             </p>
           </div>
           <div class="card">
             <h3 data-zh="收藏中心：网站、提示语、MCP、Skill 与订阅" data-en="Saved Hub: Sites, Prompts, MCP, Skills &amp; Feeds">收藏中心：网站、提示语、MCP、Skill 与订阅</h3>
             <p data-zh="把常用网站、可填空复用的提示语、MCP 与 Skill 卡片，以及静心订阅阅读收进五合一收藏页，好文章一键存进笔记。"
-               data-en="Five tidy tabs for bookmarks, fill-in-the-blank prompts, MCP, Skills, and calm RSS feeds—save favorite posts to notes in one click.">
+               data-en="Five tidy tabs for bookmarks, fill-in-the-blank prompts, MCP, Skills, and calm feeds—save favorite posts to notes in one click.">
               把常用网站、可填空复用的提示语、MCP 与 Skill 卡片，以及静心订阅阅读收进五合一收藏页，好文章一键存进笔记。
             </p>
           </div>
@@ -313,35 +628,249 @@
     </footer>
 
     <script>
-      let lang = "zh";
-      let isDark = true;
-      const modeBtn = document.getElementById("modeBtn");
-      const langBtn = document.getElementById("langBtn");
+      (function () {
+        const FALLBACK_RELEASE_URL = "https://github.com/T-Bye/all-set/releases/latest";
+        let lang = "zh";
+        let isDark = document.documentElement.classList.contains("dark");
+        let activeTabId = "tab-today";
+        let latestVersion = "";
 
-      function updateModeLabel() {
-        modeBtn.dataset.zh = isDark ? "浅色" : "深色";
-        modeBtn.dataset.en = isDark ? "Light" : "Dark";
-        modeBtn.textContent = lang === "zh" ? modeBtn.dataset.zh : modeBtn.dataset.en;
-      }
+        const modeBtn = document.getElementById("modeBtn");
+        const langBtn = document.getElementById("langBtn");
+        const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+        const versionLabel = document.getElementById("versionLabel");
+        const primaryDownload = document.getElementById("primaryDownload");
+        const headerDownload = document.getElementById("headerDownload");
+        const stageCaptionText = document.getElementById("stageCaptionText");
+        const stageThemeHint = document.getElementById("stageThemeHint");
+        const tablist = document.querySelector('[role="tablist"]');
+        const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+        const panels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
 
-      modeBtn.onclick = () => {
-        isDark = !isDark;
-        document.documentElement.classList.toggle("dark", isDark);
-        updateModeLabel();
-      };
+        const dlLinks = {
+          winExe: document.getElementById("dlWinExe"),
+          winMsi: document.getElementById("dlWinMsi"),
+          macDmg: document.getElementById("dlMacDmg"),
+          linuxAppImage: document.getElementById("dlLinuxAppImage"),
+          linuxDeb: document.getElementById("dlLinuxDeb"),
+        };
 
-      langBtn.onclick = () => {
-        lang = lang === "zh" ? "en" : "zh";
-        document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
-        document.title = lang === "zh" ? "All Set · 每一天，从容就绪" : "All Set · Every Day, Calmly All Set";
-        langBtn.textContent = lang === "zh" ? "EN" : "中文";
-        document.querySelectorAll("[data-zh]").forEach(el => {
-          el.textContent = el.dataset[lang];
+        const CAPTIONS = {
+          "tab-today": {
+            zh: "今天总览：待办、时间轴、习惯打卡与随手记同屏呈现，点击右上角可随时切换暖宣浅色 / 玄墨深色。",
+            en: "Today: tasks, timeline, habit check-ins, and scratchpad in one view. Toggle Light & Dark mode anytime in the top bar.",
+          },
+          "tab-calendar": {
+            zh: "拖拽日历：把待办拖进时间槽即可排期，拉动边沿调整时长，还支持订阅外部日历集中查看。",
+            en: "Calendar: drag tasks onto time slots, resize durations smoothly, and keep external calendar subscriptions side by side.",
+          },
+          "tab-tasks": {
+            zh: "任务与专注：清单与三列看板随心切换，支持重复任务、自然语言速记与番茄钟专注计时。",
+            en: "Tasks & Focus: switch between List and 3-column Board with repeating tasks, plain-language capture, and focus timers.",
+          },
+          "tab-notes": {
+            zh: "双链笔记：网页一键剪藏、直接粘贴本地截图，用双链把相关想法自然串起来。",
+            en: "Notes: clip web articles, paste local images directly, and connect related ideas naturally with bidirectional links.",
+          },
+          "tab-assistant": {
+            zh: "会前小助手：自动整理会议背景并一键直达相关日程与笔记，也能安全接通你常用的 AI 工具。",
+            en: "Assistant: instant meeting prep with clickable links to your notes and schedule, plus private local access for your favorite AI tools.",
+          },
+        };
+
+        const OS_LABELS = {
+          windows: {
+            zh: "下载 Windows 安装包（.exe）",
+            en: "Download for Windows (.exe)",
+          },
+          macos: {
+            zh: "下载 macOS 安装包（.dmg）",
+            en: "Download for macOS (.dmg)",
+          },
+          linux: {
+            zh: "下载 Linux 安装包（.AppImage）",
+            en: "Download for Linux (.AppImage)",
+          },
+        };
+
+        function detectOS() {
+          const raw =
+            (navigator.userAgentData && navigator.userAgentData.platform) ||
+            navigator.platform ||
+            navigator.userAgent ||
+            "";
+          const p = raw.toLowerCase();
+          if (p.includes("win")) return "windows";
+          if (p.includes("mac") || p.includes("iphone") || p.includes("ipad")) return "macos";
+          if (p.includes("linux") || p.includes("x11")) return "linux";
+          return "windows";
+        }
+
+        const visitorOS = detectOS();
+
+        function updateDownloadLabels() {
+          const base = OS_LABELS[visitorOS][lang];
+          primaryDownload.textContent = latestVersion ? base + " · " + latestVersion : base;
+          if (latestVersion) {
+            versionLabel.textContent =
+              lang === "zh"
+                ? "最新版本 " + latestVersion + " · 免费开源 · 支持 Windows / macOS / Linux"
+                : "Latest " + latestVersion + " · Free & Open Source · Win / Mac / Linux";
+          } else {
+            versionLabel.textContent = versionLabel.dataset[lang];
+          }
+        }
+
+        function updateThemeUI() {
+          document.documentElement.classList.toggle("dark", isDark);
+          if (colorSchemeMeta) colorSchemeMeta.content = isDark ? "dark" : "light";
+          modeBtn.dataset.zh = isDark ? "浅色" : "深色";
+          modeBtn.dataset.en = isDark ? "Light" : "Dark";
+          modeBtn.textContent = modeBtn.dataset[lang];
+          stageThemeHint.dataset.zh = isDark ? "当前：玄墨深色" : "当前：暖宣浅色";
+          stageThemeHint.dataset.en = isDark ? "Theme: Obsidian Dark" : "Theme: Warm Parchment";
+          stageThemeHint.textContent = stageThemeHint.dataset[lang];
+        }
+
+        function updateCaption() {
+          const entry = CAPTIONS[activeTabId] || CAPTIONS["tab-today"];
+          stageCaptionText.textContent = entry[lang];
+          stageThemeHint.hidden = activeTabId !== "tab-today";
+        }
+
+        function selectTab(tab, moveFocus) {
+          activeTabId = tab.id;
+          const targetPanelId = tab.dataset.panel;
+          tabs.forEach((t) => {
+            const selected = t === tab;
+            t.setAttribute("aria-selected", String(selected));
+            t.tabIndex = selected ? 0 : -1;
+            t.toggleAttribute("focusgroupstart", selected);
+          });
+          panels.forEach((p) => {
+            const active = p.id === targetPanelId;
+            p.hidden = !active;
+            if (active) p.setAttribute("tabindex", "0");
+            else p.removeAttribute("tabindex");
+          });
+          if (moveFocus) tab.focus();
+          try {
+            tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+          } catch (_) {}
+          updateCaption();
+        }
+
+        tabs.forEach((tab, index) => {
+          tab.addEventListener("click", () => selectTab(tab, false));
+          tab.addEventListener("keydown", (e) => {
+            let next = null;
+            if (e.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+            else if (e.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
+            else if (e.key === "Home") next = tabs[0];
+            else if (e.key === "End") next = tabs[tabs.length - 1];
+            if (next) {
+              e.preventDefault();
+              selectTab(next, true);
+            }
+          });
         });
-        updateModeLabel();
-      };
 
-      updateModeLabel();
+        modeBtn.addEventListener("click", () => {
+          isDark = !isDark;
+          try {
+            localStorage.setItem("allset-theme", isDark ? "dark" : "light");
+          } catch (_) {}
+          updateThemeUI();
+        });
+
+        window.addEventListener("storage", (e) => {
+          if (e.key === "allset-theme" && (e.newValue === "dark" || e.newValue === "light")) {
+            isDark = e.newValue === "dark";
+            updateThemeUI();
+          }
+        });
+
+        langBtn.addEventListener("click", () => {
+          lang = lang === "zh" ? "en" : "zh";
+          document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+          document.title = lang === "zh" ? "All Set · 每一天，从容就绪" : "All Set · Every Day, Calmly All Set";
+          langBtn.textContent = lang === "zh" ? "EN" : "中文";
+          if (tablist) {
+            tablist.setAttribute("aria-label", lang === "zh" ? tablist.dataset.ariaZh : tablist.dataset.ariaEn);
+          }
+          document.querySelectorAll("[data-zh]").forEach((el) => {
+            el.textContent = el.dataset[lang];
+          });
+          updateThemeUI();
+          updateDownloadLabels();
+          updateCaption();
+        });
+
+        function applyReleaseAssets(release) {
+          if (!release || typeof release !== "object") return;
+          if (typeof release.tag_name === "string" && release.tag_name.trim()) {
+            latestVersion = release.tag_name.trim();
+          }
+          const assets = Array.isArray(release.assets) ? release.assets : [];
+          const findAsset = (suffix) =>
+            assets.find(
+              (a) =>
+                a &&
+                typeof a.name === "string" &&
+                typeof a.browser_download_url === "string" &&
+                a.name.toLowerCase().endsWith(suffix) &&
+                !a.name.toLowerCase().endsWith(".sig")
+            );
+
+          const winExe = findAsset(".exe");
+          const winMsi = findAsset(".msi");
+          const macDmg = findAsset(".dmg");
+          const linuxAppImage = findAsset(".appimage");
+          const linuxDeb = findAsset(".deb");
+
+          if (winExe) dlLinks.winExe.href = winExe.browser_download_url;
+          if (winMsi) dlLinks.winMsi.href = winMsi.browser_download_url;
+          if (macDmg) dlLinks.macDmg.href = macDmg.browser_download_url;
+          if (linuxAppImage) dlLinks.linuxAppImage.href = linuxAppImage.browser_download_url;
+          if (linuxDeb) dlLinks.linuxDeb.href = linuxDeb.browser_download_url;
+
+          let bestUrl = release.html_url || FALLBACK_RELEASE_URL;
+          if (visitorOS === "windows" && (winExe || winMsi)) {
+            bestUrl = (winExe || winMsi).browser_download_url;
+          } else if (visitorOS === "macos" && macDmg) {
+            bestUrl = macDmg.browser_download_url;
+          } else if (visitorOS === "linux" && (linuxAppImage || linuxDeb)) {
+            bestUrl = (linuxAppImage || linuxDeb).browser_download_url;
+          }
+
+          primaryDownload.href = bestUrl;
+          headerDownload.href = bestUrl;
+          updateDownloadLabels();
+        }
+
+        function fetchLatestRelease() {
+          if (typeof fetch !== "function") return;
+          const controller = typeof AbortController === "function" ? new AbortController() : null;
+          const timer = controller ? setTimeout(() => controller.abort(), 6000) : null;
+          fetch("https://api.github.com/repos/T-Bye/all-set/releases/latest", {
+            headers: { Accept: "application/vnd.github+json" },
+            signal: controller ? controller.signal : undefined,
+          })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+              if (data) applyReleaseAssets(data);
+            })
+            .catch(() => {})
+            .finally(() => {
+              if (timer) clearTimeout(timer);
+            });
+        }
+
+        updateThemeUI();
+        updateDownloadLabels();
+        updateCaption();
+        fetchLatestRelease();
+      })();
     </script>
   </body>
 </html>

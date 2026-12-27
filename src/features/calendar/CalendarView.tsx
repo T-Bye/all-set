@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowSquareOut, Bell, CalendarPlus, CaretDown, CaretLeft, CaretRight, Check, CheckSquare,
+  ArrowsClockwise, ArrowSquareOut, Bell, Broadcast, CalendarPlus, CaretDown, CaretLeft, CaretRight, Check, CheckSquare,
   Clock, DownloadSimple, LinkSimple, Notebook, Plus, Repeat, Trash, Tray, UploadSimple, X,
 } from "@phosphor-icons/react";
 import { exportEventsToICS, parseICSFile } from "@shared/api/tauriBridge";
 import { MoreMenu } from "@shared/components/MoreMenu";
-import { EVENT_TONES, pillStyle } from "@shared/components/UiPrimitives";
+import { EVENT_TONES, ModalShell, pillStyle } from "@shared/components/UiPrimitives";
 import type { WorkspaceStore } from "@shared/stores/useWorkspace";
-import type { CalendarEvent, EventColor, NavTab, RepeatRule, TaskItem } from "@shared/types/workspace";
+import type { CalendarEvent, CalendarSubscription, EventColor, NavTab, RepeatRule, TaskItem } from "@shared/types/workspace";
 import { END_HOUR, formatMinutesClamped, HOUR_HEIGHT, layoutDayEvents, parseMinutes, START_HOUR, type PositionedEvent } from "@shared/utils/calendarLayout";
 import { addDaysISO, formatDateISO, getTodayISO, getWeekDates } from "@shared/utils/date";
 import { eventOccursOnDate, expandEventsForDates, formatRepeatLabel, REPEAT_OPTIONS, selectUnscheduledTasks, type ExpandedCalendarEvent } from "@shared/utils/recurrence";
@@ -75,6 +75,15 @@ export function CalendarView({ store, onOpenNote, onNavigate }: { store: Workspa
   const [miniMonthOpen, setMiniMonthOpen] = useState(false);
   const [miniMonthAnchor, setMiniMonthAnchor] = useState(`${today.slice(0, 7)}-01`);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [subsModalOpen, setSubsModalOpen] = useState(false);
+  const [subName, setSubName] = useState("");
+  const [subUrl, setSubUrl] = useState("");
+  const [subColor, setSubColor] = useState<EventColor>("indigo");
+  const [subAdding, setSubAdding] = useState(false);
+  const [syncingSubId, setSyncingSubId] = useState<string | null>(null);
+  const [syncingAllSubs, setSyncingAllSubs] = useState(false);
+  const [subNotice, setSubNotice] = useState<string | null>(null);
+  const [readonlyEvent, setReadonlyEvent] = useState<CalendarEvent | ExpandedCalendarEvent | null>(null);
   const [draft, setDraft] = useState<EventDraft | null>(null);
   const [linksExpanded, setLinksExpanded] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -147,8 +156,27 @@ export function CalendarView({ store, onOpenNote, onNavigate }: { store: Workspa
     return mode === "week" ? getWeekDates(anchorDate) : buildMonthGrid(anchorDate);
   }, [mode, anchorDate]);
 
+  const calendarSubscriptions = workspace.calendarSubscriptions ?? [];
+  const disabledSubPrefixes = useMemo(
+    () => calendarSubscriptions.filter((s) => !s.enabled).map((s) => `${s.id}:`),
+    [calendarSubscriptions]
+  );
+  const visibleWorkspaceEvents = useMemo(
+    () =>
+      disabledSubPrefixes.length === 0
+        ? workspace.events
+        : workspace.events.filter(
+            (ev) =>
+              !(
+                ev.external?.provider === "ical" &&
+                disabledSubPrefixes.some((p) => ev.external!.externalId.startsWith(p))
+              )
+          ),
+    [workspace.events, disabledSubPrefixes]
+  );
+
   const miniMonthDates = useMemo(() => buildMonthGrid(miniMonthAnchor, 6), [miniMonthAnchor]);
-  const eventsByDate = useMemo(() => expandEventsForDates(workspace.events, [...visibleDates, ...(miniMonthOpen ? miniMonthDates : []), today]), [workspace.events, visibleDates, miniMonthOpen, miniMonthDates, today]);
+  const eventsByDate = useMemo(() => expandEventsForDates(visibleWorkspaceEvents, [...visibleDates, ...(miniMonthOpen ? miniMonthDates : []), today]), [visibleWorkspaceEvents, visibleDates, miniMonthOpen, miniMonthDates, today]);
   const positionedByDate = useMemo(() => {
     const map = new Map<string, PositionedEvent[]>();
     if (mode !== "month") visibleDates.forEach((iso) => map.set(iso, layoutDayEvents(eventsByDate.get(iso) ?? [])));
@@ -175,8 +203,72 @@ export function CalendarView({ store, onOpenNote, onNavigate }: { store: Workspa
   const openEdit = (ev: CalendarEvent | ExpandedCalendarEvent) => {
     const masterId = "sourceEventId" in ev ? ev.sourceEventId : ev.id;
     const m = workspace.events.find((x) => x.id === masterId) ?? ev;
+    if (m.external?.provider === "ical") {
+      setReadonlyEvent(ev);
+      return;
+    }
     setFormError(null); setLinksExpanded(false);
     setDraft({ id: m.id, title: m.title, date: m.date, startTime: m.startTime, endTime: m.endTime, color: m.color, meetingUrl: m.meetingUrl ?? "", reminderMinutes: m.reminderMinutes, repeat: m.repeat ?? "none", linkedTaskIds: [...m.linkedTaskIds], linkedNoteIds: [...m.linkedNoteIds] });
+  };
+
+  const getSubHostname = (url: string) => {
+    try {
+      return new URL(url.replace(/^webcals?:\/\//i, "https://")).hostname.replace(/^www\./, "");
+    } catch {
+      return url;
+    }
+  };
+
+  const flashSubNotice = (msg: string) => {
+    setSubNotice(msg);
+    window.setTimeout(() => setSubNotice((cur) => (cur === msg ? null : cur)), 3600);
+  };
+
+  const handleAddSubscription = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!subUrl.trim() || subAdding) return;
+    setSubAdding(true);
+    try {
+      const created = store.addCalendarSubscription(subName, subUrl, subColor);
+      setSubName("");
+      setSubUrl("");
+      setSyncingSubId(created.id);
+      const res = await store.syncCalendarSubscription(created.id);
+      if (res.ok) {
+        flashSubNotice(isZh ? `已订阅「${created.name}」，同步了 ${res.count} 条日程` : `Subscribed to "${created.name}" (${res.count} events)`);
+      } else {
+        flashSubNotice(isZh ? `已添加「${created.name}」，但同步失败：${res.error ?? "网络异常"}` : `Added "${created.name}", sync failed: ${res.error ?? "error"}`);
+      }
+    } finally {
+      setSyncingSubId(null);
+      setSubAdding(false);
+    }
+  };
+
+  const handleSyncOneSub = async (sub: CalendarSubscription) => {
+    if (syncingSubId) return;
+    setSyncingSubId(sub.id);
+    try {
+      const res = await store.syncCalendarSubscription(sub.id);
+      if (res.ok) {
+        flashSubNotice(isZh ? `已同步「${sub.name}」，共 ${res.count} 条日程` : `Synced "${sub.name}" (${res.count} events)`);
+      } else {
+        flashSubNotice(isZh ? `「${sub.name}」同步失败：${res.error ?? "网络异常"}` : `Failed to sync "${sub.name}": ${res.error ?? "error"}`);
+      }
+    } finally {
+      setSyncingSubId(null);
+    }
+  };
+
+  const handleSyncAllSubs = async () => {
+    if (syncingAllSubs) return;
+    setSyncingAllSubs(true);
+    try {
+      await store.syncAllCalendarSubscriptions();
+      flashSubNotice(isZh ? "已刷新全部启用订阅" : "Refreshed all enabled subscriptions");
+    } finally {
+      setSyncingAllSubs(false);
+    }
   };
 
   const handleSaveDraft = (e: React.FormEvent) => {
@@ -322,6 +414,12 @@ export function CalendarView({ store, onOpenNote, onNavigate }: { store: Workspa
         <div className="flex items-center gap-2">
           <input ref={icsInputRef} type="file" accept=".ics" onChange={handleImportIcs} className="hidden" />
           {icsNotice && <span className="rounded-full px-2.5 py-1 text-[11.5px] font-medium" style={{ backgroundColor: "var(--as-accent-soft)", color: "var(--as-accent-text, var(--as-accent))" }}>{icsNotice}</span>}
+          <button type="button" data-testid="calendar-subs-btn" onClick={() => setSubsModalOpen(true)} style={pillStyle(subsModalOpen)} className="inline-flex h-8 items-center gap-1.5 rounded-xl border px-3 text-[12px] font-medium transition hover:border-[var(--as-border-strong)]">
+            <Broadcast className="h-3.5 w-3.5" weight="duotone" /><span>{isZh ? "订阅日历" : "Subscribe"}</span>
+            {calendarSubscriptions.length > 0 && (
+              <span className="tabular-nums rounded-full px-1.5 py-0.2 text-[10.5px] font-semibold" style={{ backgroundColor: "var(--as-surface-subtle)", color: "var(--as-ink-secondary)" }}>{calendarSubscriptions.length}</span>
+            )}
+          </button>
           <button type="button" data-testid="calendar-unscheduled-toggle" aria-expanded={drawerOpen} onClick={() => setDrawerOpen((v) => !v)} style={pillStyle(drawerOpen)} className="inline-flex h-8 items-center gap-1.5 rounded-xl border px-3 text-[12px] font-medium transition hover:border-[var(--as-border-strong)]">
             <Tray className="h-3.5 w-3.5" weight="duotone" /><span>{t("calUnscheduled")}</span>
             <span className="tabular-nums rounded-full px-1.5 py-0.2 text-[10.5px] font-semibold" style={drawerOpen ? { backgroundColor: "var(--as-accent)", color: "var(--as-accent-fg)" } : { backgroundColor: "var(--as-surface-subtle)", color: "var(--as-ink-secondary)" }}>{unscheduledTasks.length}</span>
@@ -366,11 +464,26 @@ export function CalendarView({ store, onOpenNote, onNavigate }: { store: Workspa
                         {evs.slice(0, 3).map((ev) => {
                           const st = EVENT_TONES[ev.color] ?? EVENT_TONES.indigo;
                           const master = workspace.events.find((x) => x.id === ev.sourceEventId) ?? ev;
+                          const isIcal = ev.external?.provider === "ical";
                           return (
-                            <button key={ev.id} type="button" draggable onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.setData("text/plain", JSON.stringify({ kind: "event", id: ev.sourceEventId })); setDragPayload({ kind: "event", event: master }); }} onDragEnd={() => { setDragPayload(null); setHoverMonthDay(null); }} onClick={(e) => { e.stopPropagation(); openEdit(ev); }} className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-[11.5px] font-medium hover:brightness-[0.96]" style={{ backgroundColor: st.bg, borderLeft: `2.5px solid ${st.bar}` }}>
+                            <button
+                              key={ev.id}
+                              type="button"
+                              draggable={!isIcal}
+                              onDragStart={isIcal ? undefined : (e) => { e.stopPropagation(); e.dataTransfer.setData("text/plain", JSON.stringify({ kind: "event", id: ev.sourceEventId })); setDragPayload({ kind: "event", event: master }); }}
+                              onDragEnd={isIcal ? undefined : () => { setDragPayload(null); setHoverMonthDay(null); }}
+                              onClick={(e) => { e.stopPropagation(); openEdit(ev); }}
+                              className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-[11.5px] font-medium hover:brightness-[0.96]"
+                              style={{ backgroundColor: st.bg, borderLeft: `2.5px solid ${st.bar}` }}
+                            >
                               <span className="tabular-nums hidden shrink-0 text-[10.5px] sm:inline" style={{ color: "var(--as-ink-secondary)" }}>{ev.startTime}</span>
                               <span className="truncate">{ev.title}</span>
-                              {ev.repeat && ev.repeat !== "none" && <Repeat className="ml-auto h-2.5 w-2.5 shrink-0 opacity-70" weight="bold" />}
+                              {isIcal && ev.external?.label && (
+                                <span className="ml-auto hidden max-w-[68px] shrink-0 truncate rounded px-1 text-[9.5px] font-medium sm:inline" style={{ backgroundColor: "var(--as-surface)", color: st.bar }}>
+                                  {ev.external.label}
+                                </span>
+                              )}
+                              {!isIcal && ev.repeat && ev.repeat !== "none" && <Repeat className="ml-auto h-2.5 w-2.5 shrink-0 opacity-70" weight="bold" />}
                             </button>
                           );
                         })}
@@ -434,20 +547,22 @@ export function CalendarView({ store, onOpenNote, onNavigate }: { store: Workspa
                           )}
                           {positioned.map((pe) => {
                             const ev = pe.event, master = workspace.events.find((x) => x.id === ev.sourceEventId) ?? ev;
+                            const isIcal = ev.external?.provider === "ical";
                             const st = EVENT_TONES[ev.color] ?? EVENT_TONES.indigo, isCompact = pe.heightPx < 42, isNarrow = pe.colCount >= 3;
                             const inlineMeta = isCompact && (mode === "day" || mode === "3day");
                             return (
                               <div
-                                key={ev.id} draggable
-                                onDragStart={(e) => { e.dataTransfer.setData("text/plain", JSON.stringify({ kind: "event", id: ev.sourceEventId })); setDragPayload({ kind: "event", event: master }); }}
-                                onDragEnd={() => { setDragPayload(null); setHoverSlot(null); }}
+                                key={ev.id}
+                                draggable={!isIcal}
+                                onDragStart={isIcal ? undefined : (e) => { e.dataTransfer.setData("text/plain", JSON.stringify({ kind: "event", id: ev.sourceEventId })); setDragPayload({ kind: "event", event: master }); }}
+                                onDragEnd={isIcal ? undefined : () => { setDragPayload(null); setHoverSlot(null); }}
                                 onClick={(e) => { e.stopPropagation(); openEdit(ev); }}
                                 style={{ top: `${pe.topPx + 1.5}px`, height: `${pe.heightPx}px`, left: `calc(${pe.leftPct}% + 3px)`, width: `calc(${pe.widthPct}% - 6px)`, backgroundColor: st.bg, border: `1px solid ${st.border}`, borderLeft: `3px solid ${st.bar}` }}
-                                className="group absolute z-10 flex cursor-grab flex-col justify-between overflow-hidden rounded-[9px] px-2 py-1 text-[11.5px] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:z-20 hover:brightness-[0.98] active:cursor-grabbing"
+                                className={`group absolute z-10 flex flex-col justify-between overflow-hidden rounded-[9px] px-2 py-1 text-[11.5px] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:z-20 hover:brightness-[0.98] ${isIcal ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"}`}
                               >
                                 <div className="min-w-0">
                                   <div className="flex items-center justify-between gap-1.5">
-                                    <div className="flex min-w-0 items-center gap-2">
+                                    <div className="flex min-w-0 items-center gap-1.5">
                                       <span className={`font-semibold leading-snug ${pe.heightPx >= 52 && !inlineMeta ? "line-clamp-2" : "truncate"}`}>{ev.title}</span>
                                       {inlineMeta && (
                                         <span className="tabular-nums shrink-0 text-[10.5px]" style={{ color: "var(--as-ink-secondary)" }}>{ev.startTime}–{ev.endTime}</span>
@@ -458,20 +573,34 @@ export function CalendarView({ store, onOpenNote, onNavigate }: { store: Workspa
                                   {!isCompact && (
                                     <div className="tabular-nums mt-0.5 flex items-center gap-1 truncate text-[10.5px] leading-tight" style={{ color: "var(--as-ink-secondary)" }}>
                                       <span>{ev.startTime}–{ev.endTime}</span>
-                                      {ev.repeat && ev.repeat !== "none" && <Repeat className="h-2.5 w-2.5 shrink-0 opacity-75" weight="bold" />}
+                                      {isIcal && ev.external?.label && pe.heightPx < 56 && !isNarrow && (
+                                        <span className="truncate rounded px-1 py-0.2 text-[9.5px] font-medium" style={{ backgroundColor: "var(--as-surface)", color: st.bar }}>{ev.external.label}</span>
+                                      )}
+                                      {!isIcal && ev.repeat && ev.repeat !== "none" && <Repeat className="h-2.5 w-2.5 shrink-0 opacity-75" weight="bold" />}
                                     </div>
                                   )}
                                 </div>
                                 {pe.heightPx >= 56 && !isNarrow && (ev.linkedTaskIds.length > 0 || ev.linkedNoteIds.length > 0 || Boolean(ev.external)) && (
                                   <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px]">
-                                    {ev.external && <a href={ev.external.url || "#"} target="_blank" rel="noreferrer" onClick={(e) => { e.stopPropagation(); if (!ev.external?.url) e.preventDefault(); }} className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-medium" style={{ backgroundColor: "var(--as-surface)", color: st.bar }}><span>{ev.external.label ?? ev.external.provider}</span>{ev.external.url && <span>↗</span>}</a>}
+                                    {ev.external && (
+                                      isIcal ? (
+                                        <span className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-medium" style={{ backgroundColor: "var(--as-surface)", color: st.bar }}>
+                                          <Broadcast className="h-2.5 w-2.5 shrink-0" weight="duotone" />
+                                          <span className="max-w-[96px] truncate">{ev.external.label ?? "iCal"}</span>
+                                        </span>
+                                      ) : (
+                                        <a href={ev.external.url || "#"} target="_blank" rel="noreferrer" onClick={(e) => { e.stopPropagation(); if (!ev.external?.url) e.preventDefault(); }} className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-medium" style={{ backgroundColor: "var(--as-surface)", color: st.bar }}><span>{ev.external.label ?? ev.external.provider}</span>{ev.external.url && <span>↗</span>}</a>
+                                      )
+                                    )}
                                     {ev.linkedTaskIds.length > 0 && <button type="button" onClick={(e) => { e.stopPropagation(); onNavigate("tasks"); }} className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-medium" style={{ backgroundColor: "var(--as-surface)", color: "var(--as-ink-secondary)" }}><CheckSquare className="h-2.5 w-2.5" weight="duotone" /><span>{ev.linkedTaskIds.length}</span></button>}
                                     {ev.linkedNoteIds.length > 0 && <button type="button" onClick={(e) => { e.stopPropagation(); onOpenNote(ev.linkedNoteIds[0]); }} className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-medium" style={{ backgroundColor: "var(--as-surface)", color: "var(--as-accent-text, var(--as-accent))" }}><Notebook className="h-2.5 w-2.5" weight="duotone" /><span>{ev.linkedNoteIds.length}</span></button>}
                                   </div>
                                 )}
-                                <div title={isZh ? "上下拖动调整时长" : "Drag to resize"} onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); setResizing({ eventId: ev.sourceEventId, startY: e.clientY, startMin: pe.startMin, origEndMin: pe.endMin }); }} className="absolute inset-x-2 bottom-0 flex h-2.5 cursor-ns-resize items-end justify-center pb-0.5 opacity-0 transition group-hover:opacity-100">
-                                  <div className="h-[3px] w-7 rounded-full opacity-75" style={{ backgroundColor: st.bar }} />
-                                </div>
+                                {!isIcal && (
+                                  <div title={isZh ? "上下拖动调整时长" : "Drag to resize"} onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); setResizing({ eventId: ev.sourceEventId, startY: e.clientY, startMin: pe.startMin, origEndMin: pe.endMin }); }} className="absolute inset-x-2 bottom-0 flex h-2.5 cursor-ns-resize items-end justify-center pb-0.5 opacity-0 transition group-hover:opacity-100">
+                                    <div className="h-[3px] w-7 rounded-full opacity-75" style={{ backgroundColor: st.bar }} />
+                                  </div>
+                                )}
                               </div>
                             );
                           })}
@@ -521,6 +650,201 @@ export function CalendarView({ store, onOpenNote, onNavigate }: { store: Workspa
           </aside>
         )}
       </div>
+
+      {/* Calendar Subscriptions Modal */}
+      {subsModalOpen && (
+        <ModalShell onClose={() => setSubsModalOpen(false)} maxWidth="max-w-lg" testId="calendar-subs-modal">
+          <div className="p-5">
+            <div className="flex items-center justify-between gap-2 border-b pb-3.5" style={{ borderColor: "var(--as-hairline)" }}>
+              <div className="flex items-center gap-2">
+                <Broadcast className="h-4 w-4" weight="duotone" style={{ color: "var(--as-accent)" }} />
+                <h3 className="text-[14.5px] font-semibold">{t("calSubscriptions")}</h3>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {calendarSubscriptions.some((s) => s.enabled) && (
+                  <button
+                    type="button"
+                    disabled={syncingAllSubs}
+                    onClick={() => void handleSyncAllSubs()}
+                    className="as-btn-ghost inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-medium disabled:opacity-50"
+                  >
+                    <ArrowsClockwise className={`h-3 w-3 ${syncingAllSubs ? "animate-spin" : ""}`} weight="bold" />
+                    <span>{isZh ? "全部同步" : "Sync All"}</span>
+                  </button>
+                )}
+                <button type="button" onClick={() => setSubsModalOpen(false)} aria-label={isZh ? "关闭" : "Close"} className="as-icon-btn flex h-7 w-7 items-center justify-center rounded-lg"><X className="h-4 w-4" /></button>
+              </div>
+            </div>
+
+            {subNotice && (
+              <div className="mt-3 rounded-xl px-3 py-2 text-[12px] font-medium" style={{ backgroundColor: "var(--as-accent-soft)", color: "var(--as-accent-text, var(--as-accent))" }}>
+                {subNotice}
+              </div>
+            )}
+
+            <div className="mt-3.5 max-h-60 space-y-2 overflow-y-auto pr-0.5">
+              {calendarSubscriptions.length === 0 ? (
+                <div className="rounded-xl border border-dashed px-4 py-6 text-center text-[12px]" style={{ borderColor: "var(--as-border-strong)", color: "var(--as-ink-muted)" }}>
+                  {isZh ? "还没有订阅外部日历，在下方粘贴 .ics 或 webcal:// 链接即可自动同步" : "No external calendars subscribed yet."}
+                </div>
+              ) : (
+                calendarSubscriptions.map((sub) => {
+                  const tone = EVENT_TONES[sub.color] ?? EVENT_TONES.indigo;
+                  const isSyncing = syncingSubId === sub.id;
+                  return (
+                    <div key={sub.id} data-testid={`calendar-sub-row-${sub.id}`} className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5" style={{ borderColor: "var(--as-hairline)", backgroundColor: "var(--as-surface-subtle)" }}>
+                      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                        <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: tone.bar, opacity: sub.enabled ? 1 : 0.35 }} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`truncate text-[12.5px] font-semibold ${sub.enabled ? "" : "opacity-55"}`}>{sub.name}</span>
+                            <span className="truncate text-[11px]" style={{ color: "var(--as-ink-muted)" }}>· {getSubHostname(sub.url)}</span>
+                          </div>
+                          <div className="mt-0.5 truncate text-[11px]" style={{ color: sub.lastError ? "var(--as-warm)" : "var(--as-ink-muted)" }}>
+                            {sub.lastError
+                              ? (isZh ? `同步失败：${sub.lastError}` : `Sync error: ${sub.lastError}`)
+                              : sub.lastSyncedAt
+                                ? (isZh ? `上次同步 ${sub.lastSyncedAt}` : `Synced ${sub.lastSyncedAt}`)
+                                : (isZh ? "尚未同步" : "Not synced yet")}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => store.toggleCalendarSubscription(sub.id)}
+                          style={sub.enabled ? { backgroundColor: "var(--as-accent-soft)", color: "var(--as-accent-text, var(--as-accent))" } : { backgroundColor: "var(--as-surface)", color: "var(--as-ink-muted)" }}
+                          className="rounded-lg px-2 py-1 text-[10.5px] font-semibold transition"
+                        >
+                          {sub.enabled ? "ON" : "OFF"}
+                        </button>
+                        <button
+                          type="button"
+                          title={isZh ? "立即同步" : "Sync now"}
+                          disabled={isSyncing}
+                          onClick={() => void handleSyncOneSub(sub)}
+                          className="as-icon-btn flex h-7 w-7 items-center justify-center rounded-lg disabled:opacity-50"
+                        >
+                          <ArrowsClockwise className={`h-3.5 w-3.5 ${isSyncing ? "animate-spin" : ""}`} weight="bold" />
+                        </button>
+                        <button
+                          type="button"
+                          title={isZh ? "删除订阅" : "Remove subscription"}
+                          onClick={() => store.removeCalendarSubscription(sub.id)}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg transition hover:bg-[var(--as-warm-soft)]"
+                          style={{ color: "var(--as-warm)" }}
+                        >
+                          <Trash className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <form onSubmit={(e) => void handleAddSubscription(e)} className="mt-4 space-y-2.5 border-t pt-4" style={{ borderColor: "var(--as-hairline)" }}>
+              <div className="text-[12px] font-semibold">{isZh ? "添加新订阅" : "Add Subscription"}</div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <input
+                  value={subName}
+                  onChange={(e) => setSubName(e.target.value)}
+                  placeholder={isZh ? "日历名称（如 飞书日程）" : "Calendar name"}
+                  className="as-input rounded-xl px-3 py-2 text-[12px]"
+                />
+                <input
+                  required
+                  data-testid="calendar-sub-url-input"
+                  value={subUrl}
+                  onChange={(e) => setSubUrl(e.target.value)}
+                  placeholder={isZh ? "粘贴 .ics 或 webcal:// 链接" : "Paste .ics or webcal:// URL"}
+                  className="as-input rounded-xl px-3 py-2 text-[12px] sm:col-span-2"
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <div className="flex items-center gap-2">
+                  {(["indigo", "emerald", "amber", "rose"] as EventColor[]).map((c) => {
+                    const active = subColor === c;
+                    return (
+                      <button
+                        key={c}
+                        type="button"
+                        title={isZh ? EVENT_TONES[c].labelZh : EVENT_TONES[c].labelEn}
+                        onClick={() => setSubColor(c)}
+                        className="flex h-5 w-5 items-center justify-center rounded-full transition-transform hover:scale-110"
+                        style={{ backgroundColor: EVENT_TONES[c].bar, boxShadow: active ? "0 0 0 2px var(--as-surface), 0 0 0 3.5px var(--as-ink)" : undefined }}
+                      >
+                        {active && <Check className="h-3 w-3 text-white" weight="bold" />}
+                      </button>
+                    );
+                  })}
+                  <span className="ml-1 text-[11px]" style={{ color: "var(--as-ink-muted)" }}>
+                    {isZh ? "支持飞书、钉钉、Google、Apple 日历订阅链接" : "Supports Feishu, DingTalk, Google & Apple Calendar"}
+                  </span>
+                </div>
+                <button
+                  type="submit"
+                  data-testid="calendar-sub-submit-btn"
+                  disabled={subAdding || !subUrl.trim()}
+                  className="as-btn-primary inline-flex h-8 items-center gap-1 rounded-xl px-3.5 text-[12px] font-medium disabled:opacity-45"
+                >
+                  <Plus className="h-3.5 w-3.5" weight="bold" />
+                  <span>{subAdding ? (isZh ? "同步中..." : "Syncing...") : (isZh ? "订阅并同步" : "Subscribe")}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </ModalShell>
+      )}
+
+      {/* Read-only iCal Synced Event Detail Modal */}
+      {readonlyEvent && (
+        <ModalShell onClose={() => setReadonlyEvent(null)} maxWidth="max-w-md" testId="calendar-ical-detail-modal">
+          <div className="p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="mb-1.5 flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold" style={{ backgroundColor: (EVENT_TONES[readonlyEvent.color] ?? EVENT_TONES.indigo).bg, color: (EVENT_TONES[readonlyEvent.color] ?? EVENT_TONES.indigo).bar }}>
+                    <Broadcast className="h-3 w-3" weight="duotone" />
+                    <span>{readonlyEvent.external?.label ?? (isZh ? "外部订阅" : "Subscribed")}</span>
+                  </span>
+                  <span className="text-[11px]" style={{ color: "var(--as-ink-muted)" }}>{isZh ? "只读同步" : "Read-only"}</span>
+                </div>
+                <h3 className="text-[16px] font-semibold leading-snug">{readonlyEvent.title}</h3>
+              </div>
+              <button type="button" onClick={() => setReadonlyEvent(null)} className="as-icon-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="tabular-nums mt-3 flex items-center gap-2 text-[12.5px]" style={{ color: "var(--as-ink-secondary)" }}>
+              <Clock className="h-4 w-4 shrink-0" weight="duotone" style={{ color: "var(--as-ink-muted)" }} />
+              <span>{readonlyEvent.date} · {readonlyEvent.startTime} – {readonlyEvent.endTime}</span>
+            </div>
+            {readonlyEvent.meetingUrl && (
+              <div className="mt-3">
+                <a
+                  href={readonlyEvent.meetingUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="as-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12px] font-medium"
+                >
+                  <ArrowSquareOut className="h-3.5 w-3.5" weight="bold" />
+                  <span>{t("joinMeeting")}</span>
+                </a>
+              </div>
+            )}
+            <div className="mt-4 flex items-center justify-between border-t pt-3 text-[11.5px]" style={{ borderColor: "var(--as-hairline)", color: "var(--as-ink-muted)" }}>
+              <span>{isZh ? "来自外部日历订阅，自动同步更新" : "Synced automatically from external calendar"}</span>
+              <button
+                type="button"
+                onClick={() => { setReadonlyEvent(null); setSubsModalOpen(true); }}
+                className="font-medium hover:underline"
+                style={{ color: "var(--as-accent-text, var(--as-accent))" }}
+              >
+                {isZh ? "管理订阅" : "Manage"}
+              </button>
+            </div>
+          </div>
+        </ModalShell>
+      )}
 
       {/* Event Modal */}
       {draft && (

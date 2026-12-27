@@ -1,30 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  fetchAppInfo, fetchRssUrl, fetchStorageStatus, getOrCreateDeviceId, loadWorkspace, saveWorkspace,
+  fetchAppInfo, fetchIcalSubscription, fetchRssUrl, fetchStorageStatus, getOrCreateDeviceId, loadWorkspace, saveWorkspace,
 } from "@shared/api/tauriBridge";
 import {
-  createSeedWorkspace, DEFAULT_BOOKMARKS, DEFAULT_FOLDERS, DEFAULT_PROMPTS,
+  createBlankWorkspace, createSeedWorkspace, DEFAULT_BOOKMARKS, DEFAULT_FOLDERS, DEFAULT_PROMPTS,
   DEFAULT_REMINDER_SETTINGS, DEFAULT_RSS_FEEDS, DEFAULT_SAVED_TOOLS, DEFAULT_SETTINGS, DEFAULT_SYNC_SETTINGS,
 } from "@shared/api/seed";
 import {
   isValidColorPalette, type AppInfo, type BlockType, type BookmarkItem, type CalendarEvent,
-  type ColorPalette, type HabitColor, type NoteBlock, type NoteFolder,
+  type CalendarSubscription, type ColorPalette, type EventColor, type HabitColor, type NoteBlock, type NoteFolder,
   type NotePage, type Priority, type PromptSnippet, type RepeatRule, type RssArticle,
   type RssFeed, type SavedToolItem, type SavedToolKind, type StorageStatus, type TaskItem,
   type TaskStatus, type UserSettings, type WorkspaceSnapshot,
 } from "@shared/types/workspace";
 import { createId, getTodayISO } from "@shared/utils/date";
+import { parseIcalEvents } from "@shared/utils/icalParser";
 import { computeNextRepeatDate } from "@shared/utils/recurrence";
 import { createTranslator } from "@shared/i18n";
 
 const normalizePalette = (p: unknown): ColorPalette => (isValidColorPalette(p) ? p : "crimson");
 const normalizeUrl = (u: string) => (/^https?:\/\//i.test(u.trim()) ? u.trim() : `https://${u.trim()}`);
+const normalizeIcalUrl = (u: string) => (/^(?:https?|webcals?):\/\//i.test(u.trim()) ? u.trim() : `https://${u.trim()}`);
 const HABIT_PRESETS: HabitColor[] = ["indigo", "emerald", "amber", "teal", "sky", "violet", "coral", "rose"];
 
 export function useWorkspace() {
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceSnapshot>(() => createSeedWorkspace());
+  const workspaceRef = useRef<WorkspaceSnapshot>(workspace);
+  workspaceRef.current = workspace;
+  const subsRef = useRef<CalendarSubscription[]>(workspace.calendarSubscriptions ?? []);
+  subsRef.current = workspace.calendarSubscriptions ?? [];
   const [ready, setReady] = useState(false);
   const [undoNotice, setUndoNotice] = useState<{ label: string; snapshot: WorkspaceSnapshot } | null>(null);
 
@@ -87,7 +93,13 @@ export function useWorkspace() {
   useEffect(() => {
     void fetchAppInfo().then(setAppInfo);
     void loadWorkspace().then((loaded) => {
-      setWorkspace(loaded);
+      const normalized: WorkspaceSnapshot = {
+        ...loaded,
+        calendarSubscriptions: loaded.calendarSubscriptions ?? [],
+      };
+      workspaceRef.current = normalized;
+      subsRef.current = normalized.calendarSubscriptions ?? [];
+      setWorkspace(normalized);
       setReady(true);
       refreshStorageStatus();
     });
@@ -109,7 +121,13 @@ export function useWorkspace() {
 
   const commit = useCallback((updater: (prev: WorkspaceSnapshot) => WorkspaceSnapshot) => {
     setWorkspace((prev) => {
-      const next = updater(prev);
+      const rawNext = updater(prev);
+      const next: WorkspaceSnapshot = {
+        ...rawNext,
+        calendarSubscriptions: rawNext.calendarSubscriptions ?? [],
+      };
+      workspaceRef.current = next;
+      subsRef.current = next.calendarSubscriptions ?? [];
       scheduleSave(next);
       return next;
     });
@@ -213,6 +231,105 @@ export function useWorkspace() {
       tasks: prev.tasks.map((t) => (t.id === task.id ? { ...t, dueDate: date, scheduledTime: startTime, updatedAt: now } : t)),
     }));
   }, [commit, workspace.deviceId]);
+
+  // --- Calendar Subscriptions (iCal / webcal) ---
+  const addCalendarSubscription = useCallback((name: string, url: string, color: EventColor = "indigo"): CalendarSubscription => {
+    const normalized = normalizeIcalUrl(url);
+    let fallbackName = normalized;
+    try {
+      fallbackName = new URL(normalized.replace(/^webcals?:\/\//i, "https://")).hostname;
+    } catch { /* keep */ }
+    const sub: CalendarSubscription = {
+      id: createId("sub"),
+      name: name.trim() || fallbackName,
+      url: normalized,
+      color,
+      enabled: true,
+      ...stamp(),
+    };
+    subsRef.current = [...subsRef.current, sub];
+    commit((prev) => ({
+      ...prev,
+      calendarSubscriptions: [...(prev.calendarSubscriptions ?? []), sub],
+    }));
+    return sub;
+  }, [commit, workspace.deviceId]);
+
+  const removeCalendarSubscription = useCallback((id: string) => {
+    subsRef.current = subsRef.current.filter((s) => s.id !== id);
+    const prefix = `${id}:`;
+    commit((prev) => {
+      const list = prev.calendarSubscriptions ?? [];
+      const target = list.find((s) => s.id === id);
+      if (target) pushUndo(target.name, prev);
+      return {
+        ...prev,
+        calendarSubscriptions: list.filter((s) => s.id !== id),
+        events: prev.events.filter(
+          (ev) => !(ev.external?.provider === "ical" && ev.external.externalId.startsWith(prefix))
+        ),
+      };
+    });
+  }, [commit, pushUndo]);
+
+  const toggleCalendarSubscription = useCallback((id: string) => {
+    const now = Date.now(), dev = devId();
+    subsRef.current = subsRef.current.map((s) =>
+      s.id === id ? { ...s, enabled: !s.enabled, updatedAt: now, deviceId: dev } : s
+    );
+    commit((prev) => ({
+      ...prev,
+      calendarSubscriptions: (prev.calendarSubscriptions ?? []).map((s) =>
+        s.id === id ? { ...s, enabled: !s.enabled, updatedAt: now, deviceId: dev } : s
+      ),
+    }));
+  }, [commit, workspace.deviceId]);
+
+  const syncCalendarSubscription = useCallback(async (id: string): Promise<{ ok: boolean; count: number; error?: string }> => {
+    const sub = subsRef.current.find((s) => s.id === id);
+    if (!sub) return { ok: false, count: 0, error: "Subscription not found" };
+    try {
+      const icsText = await fetchIcalSubscription(sub.url);
+      const now = Date.now(), dev = devId();
+      const parsed = parseIcalEvents(icsText, { id: sub.id, name: sub.name, color: sub.color }).map((ev) => ({
+        ...ev,
+        updatedAt: now,
+        deletedAt: null as null,
+        deviceId: dev,
+      }));
+      const prefix = `${sub.id}:`;
+      const syncedLabel = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      commit((prev) => ({
+        ...prev,
+        events: [
+          ...prev.events.filter(
+            (ev) => !(ev.external?.provider === "ical" && ev.external.externalId.startsWith(prefix))
+          ),
+          ...parsed,
+        ],
+        calendarSubscriptions: (prev.calendarSubscriptions ?? []).map((s) =>
+          s.id === id ? { ...s, lastSyncedAt: syncedLabel, lastError: undefined, updatedAt: now, deviceId: dev } : s
+        ),
+      }));
+      return { ok: true, count: parsed.length };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const now = Date.now(), dev = devId();
+      commit((prev) => ({
+        ...prev,
+        calendarSubscriptions: (prev.calendarSubscriptions ?? []).map((s) =>
+          s.id === id ? { ...s, lastError: message, updatedAt: now, deviceId: dev } : s
+        ),
+      }));
+      return { ok: false, count: 0, error: message };
+    }
+  }, [commit, workspace.deviceId]);
+
+  const syncAllCalendarSubscriptions = useCallback(async (): Promise<void> => {
+    const enabledSubs = subsRef.current.filter((s) => s.enabled);
+    if (enabledSubs.length === 0) return;
+    await Promise.allSettled(enabledSubs.map((s) => syncCalendarSubscription(s.id)));
+  }, [syncCalendarSubscription]);
 
   // --- Habits ---
   const addHabit = useCallback((name: string, color?: HabitColor) => {
@@ -334,6 +451,17 @@ export function useWorkspace() {
       notes: prev.notes.map((n) => (n.id === noteId ? { ...n, updatedAt: getTodayISO(), lastOpenedAt: now, deviceId: dev, blocks: [...n.blocks, block] } : n)),
     }));
   }, [commit, workspace.deviceId]);
+
+  const createNoteWithBlocks = useCallback((title: string, icon: string, blocks: NoteBlock[], sourceUrl?: string): NotePage => {
+    const preferredFolder = sourceUrl
+      ? "f-clips"
+      : /复盘|weekly\s*review/i.test(title)
+        ? "f-review"
+        : "f-work";
+    const folders = workspaceRef.current.folders ?? [];
+    const folderId = folders.some((f) => f.id === preferredFolder) ? preferredFolder : null;
+    return addNotePage(title, icon, blocks, { folderId, sourceUrl });
+  }, [addNotePage]);
 
   // --- RSS Feeds ---
   const addRssFeed = useCallback(async (url: string, title?: string, category?: string) => {
@@ -627,20 +755,43 @@ export function useWorkspace() {
   const replaceWorkspace = useCallback((next: WorkspaceSnapshot) => {
     const normalized: WorkspaceSnapshot = {
       ...next,
+      calendarSubscriptions: next.calendarSubscriptions ?? [],
       settings: {
         ...DEFAULT_SETTINGS, ...(next.settings ?? {}),
         palette: normalizePalette(next.settings?.palette),
         sync: { ...DEFAULT_SYNC_SETTINGS, ...(next.settings?.sync ?? {}), conflictPolicy: "lww" },
       },
     };
+    workspaceRef.current = normalized;
+    subsRef.current = normalized.calendarSubscriptions ?? [];
     setWorkspace(normalized);
     flushSaveNow(normalized);
     refreshStorageStatus();
   }, [flushSaveNow, refreshStorageStatus]);
 
   const resetDemoWorkspace = useCallback(() => {
-    replaceWorkspace(createSeedWorkspace(devId()));
+    const seeded = createSeedWorkspace(devId());
+    replaceWorkspace({
+      ...seeded,
+      settings: { ...DEFAULT_SETTINGS, ...(seeded.settings ?? {}), onboardingCompleted: true },
+    });
   }, [replaceWorkspace, workspace.deviceId]);
+
+  const resetToBlankWorkspace = useCallback(() => {
+    replaceWorkspace(createBlankWorkspace(workspaceRef.current));
+  }, [replaceWorkspace]);
+
+  const completeOnboarding = useCallback((mode: "sample" | "blank") => {
+    if (mode === "blank") {
+      replaceWorkspace(createBlankWorkspace(workspaceRef.current));
+      return;
+    }
+    const cur = workspaceRef.current;
+    replaceWorkspace({
+      ...cur,
+      settings: { ...DEFAULT_SETTINGS, ...(cur.settings ?? {}), onboardingCompleted: true },
+    });
+  }, [replaceWorkspace]);
 
   const locale = settings.locale ?? "zh-CN";
   const t = useCallback(createTranslator(locale), [locale]);
@@ -648,13 +799,16 @@ export function useWorkspace() {
   return {
     ready, appInfo, storageStatus, refreshStorageStatus, workspace, settings, locale, t,
     addTask, updateTask, deleteTask, addEvent, updateEvent, deleteEvent, scheduleTaskToEvent,
+    addCalendarSubscription, removeCalendarSubscription, toggleCalendarSubscription,
+    syncCalendarSubscription, syncAllCalendarSubscriptions,
     addHabit, toggleHabitDate, deleteHabit, addNotePage, toggleNoteFavorite, touchNoteOpened,
     moveNoteToFolder, addFolder, deleteFolder, updateNotePage, deleteNotePage, appendNoteBlock,
+    createNoteWithBlocks,
     addRssFeed, refreshRssFeed, deleteRssFeed, markRssArticleRead, saveRssArticleToNote, importRssFeeds,
     addBookmark, updateBookmark, deleteBookmark, importBookmarks, addPrompt, updatePrompt, deletePrompt,
     bumpPromptUsage, importPrompts, addSavedTool, updateSavedTool, deleteSavedTool, bumpSavedToolUsage, importSavedTools,
     mergeExternalEntities, undoNotice, performUndo, dismissUndo,
-    updateSettings, replaceWorkspace, resetDemoWorkspace,
+    updateSettings, replaceWorkspace, resetDemoWorkspace, resetToBlankWorkspace, completeOnboarding,
   };
 }
 

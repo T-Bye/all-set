@@ -159,6 +159,14 @@ impl SqliteWorkspaceRepository {
                 e.device_id = Some(dev_id.clone());
             }
         }
+        for sub in &mut snapshot.calendar_subscriptions {
+            if sub.updated_at.is_none() {
+                sub.updated_at = Some(ts);
+            }
+            if sub.device_id.is_none() {
+                sub.device_id = Some(dev_id.clone());
+            }
+        }
         for h in &mut snapshot.habits {
             if h.updated_at.is_none() {
                 h.updated_at = Some(ts);
@@ -380,7 +388,19 @@ mod tests {
             bookmarks: vec![],
             prompts: vec![],
             saved_tools: vec![],
-            settings: Some(serde_json::json!({ "theme": "dark" })),
+            calendar_subscriptions: vec![crate::domain::CalendarSubscription {
+                id: "sub-1".into(),
+                name: "工作日程".into(),
+                url: "https://example.com/work.ics".into(),
+                color: "indigo".into(),
+                enabled: true,
+                last_synced_at: None,
+                last_error: None,
+                updated_at: Some(123456),
+                deleted_at: None,
+                device_id: Some("dev-unit".into()),
+            }],
+            settings: Some(serde_json::json!({ "theme": "dark", "onboardingCompleted": true })),
         };
 
         repo.save(&snapshot).expect("save should succeed");
@@ -389,7 +409,11 @@ mod tests {
         assert_eq!(loaded.schema_version, Some(CURRENT_SCHEMA_VERSION));
         assert_eq!(loaded.tasks.len(), 1);
         assert_eq!(loaded.tasks[0].title, "SQLite 持久化自测");
-        assert_eq!(loaded.settings.unwrap()["theme"], "dark");
+        assert_eq!(loaded.calendar_subscriptions.len(), 1);
+        assert_eq!(loaded.calendar_subscriptions[0].name, "工作日程");
+        let loaded_settings = loaded.settings.unwrap();
+        assert_eq!(loaded_settings["theme"], "dark");
+        assert_eq!(loaded_settings["onboardingCompleted"], true);
 
         let _ = fs::remove_dir_all(dir);
     }

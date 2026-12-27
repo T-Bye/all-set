@@ -8,6 +8,7 @@ pub struct AppState {
     pub repository: Box<dyn WorkspaceRepository>,
     pub close_to_tray: AtomicBool,
     pub tray_hint_shown: AtomicBool,
+    pub pending_deep_link: Mutex<Option<String>>,
 }
 
 impl AppState {
@@ -18,6 +19,7 @@ impl AppState {
             repository,
             close_to_tray: AtomicBool::new(true),
             tray_hint_shown: AtomicBool::new(false),
+            pending_deep_link: Mutex::new(None),
         }
     }
 }

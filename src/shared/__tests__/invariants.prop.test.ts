@@ -26,6 +26,12 @@ import {
   parseICSFile,
 } from "@shared/api/tauriBridge";
 import { isValidColorPalette } from "@shared/types/workspace";
+import { parseNaturalInput } from "@shared/utils/naturalInput";
+import {
+  buildWeeklyReview,
+  formatWeeklyReviewBlocks,
+} from "@shared/utils/weeklyReview";
+import { parseIcalEvents } from "@shared/utils/icalParser";
 import type {
   CalendarEvent,
   HabitItem,
@@ -614,6 +620,400 @@ describe("Formal Invariants & Past-Bug Regression Property Suite", () => {
         }
       ),
       { numRuns: 100 }
+    );
+  });
+
+  // I18: Natural-language quick-capture parser (naturalInput)
+  it("I18: parseNaturalInput parses Chinese & English dates, times, durations, priorities, tags, and clamps endTime <= 23:59", () => {
+    // Anchor: Sunday 2026-12-27
+    const now = new Date(2026, 11, 27, 10, 0, 0);
+
+    // Relative dates + periods + times + durations + priority + tags
+    const r1 = parseNaturalInput("明天下午3点半 产品评审 1.5小时 !高 #工作 #产品", now);
+    expect(r1.dueDate).toBe("2026-12-28");
+    expect(r1.startTime).toBe("15:30");
+    expect(r1.endTime).toBe("17:00");
+    expect(r1.durationMinutes).toBe(90);
+    expect(r1.priority).toBe("high");
+    expect(r1.tags).toEqual(["工作", "产品"]);
+    expect(r1.title).toBe("产品评审");
+    expect(r1.suggestedKind).toBe("event");
+    expect(r1.hasParsedMeta).toBe(true);
+
+    // Tonight + evening period inference + explicit minutes
+    const r2 = parseNaturalInput("今晚8点15 复盘会议 45m", now);
+    expect(r2.dueDate).toBe("2026-12-27");
+    expect(r2.startTime).toBe("20:15");
+    expect(r2.endTime).toBe("21:00");
+    expect(r2.durationMinutes).toBe(45);
+    expect(r2.title).toBe("复盘会议");
+    expect(r2.suggestedKind).toBe("event");
+
+    // Tomorrow morning + half hour
+    const r3 = parseNaturalInput("明早9点 晨会 半小时", now);
+    expect(r3.dueDate).toBe("2026-12-28");
+    expect(r3.startTime).toBe("09:00");
+    expect(r3.endTime).toBe("09:30");
+    expect(r3.durationMinutes).toBe(30);
+    expect(r3.title).toBe("晨会");
+
+    // Relative offsets: 后天 / 大后天 / today / tomorrow
+    expect(parseNaturalInput("后天 交周报", now).dueDate).toBe("2026-12-29");
+    expect(parseNaturalInput("大后天 体检", now).dueDate).toBe("2026-12-30");
+    expect(parseNaturalInput("today 3pm Design sync 2h !p1 #design", now)).toMatchObject({
+      dueDate: "2026-12-27",
+      startTime: "15:00",
+      endTime: "17:00",
+      durationMinutes: 120,
+      priority: "high",
+      tags: ["design"],
+      title: "Design sync",
+      suggestedKind: "event",
+      hasParsedMeta: true,
+    });
+    expect(parseNaturalInput("tomorrow 9:00 1on1 !high", now)).toMatchObject({
+      dueDate: "2026-12-28",
+      startTime: "09:00",
+      endTime: "10:00",
+      priority: "high",
+      title: "1on1",
+      suggestedKind: "event",
+    });
+
+    // Weekdays: 本周五 / 下周一 / 周三 / next wed (anchor is Sun 2026-12-27, week is Mon 12-21..Sun 12-27)
+    expect(parseNaturalInput("本周五 回顾", now).dueDate).toBe("2026-12-25");
+    expect(parseNaturalInput("下周一 站会 14:30", now)).toMatchObject({
+      dueDate: "2026-12-28",
+      startTime: "14:30",
+      endTime: "15:30",
+      title: "站会",
+    });
+    expect(parseNaturalInput("下周三 发版", now).dueDate).toBe("2026-12-30");
+    expect(parseNaturalInput("星期二 对齐需求", now).dueDate).toBe("2026-12-29");
+    expect(parseNaturalInput("next fri Release", now).dueDate).toBe("2027-01-01");
+
+    // Explicit dates: 12月28日 / 12-28 / 2026-12-28 / 12/28
+    expect(parseNaturalInput("12月28日 上午9点 评审", now)).toMatchObject({
+      dueDate: "2026-12-28",
+      startTime: "09:00",
+      endTime: "10:00",
+      title: "评审",
+    });
+    expect(parseNaturalInput("12-28 提交材料 紧急", now)).toMatchObject({
+      dueDate: "2026-12-28",
+      priority: "high",
+      title: "提交材料",
+      suggestedKind: "task",
+    });
+    expect(parseNaturalInput("2026-12-28 整理文档 !低", now)).toMatchObject({
+      dueDate: "2026-12-28",
+      priority: "low",
+      title: "整理文档",
+    });
+    expect(parseNaturalInput("12/28 对账 !中", now)).toMatchObject({
+      dueDate: "2026-12-28",
+      priority: "medium",
+      title: "对账",
+    });
+
+    // Late-night clamping: never exceeds 23:59
+    const late = parseNaturalInput("今天 23:30 深夜部署 2小时", now);
+    expect(late.startTime).toBe("23:30");
+    expect(late.endTime).toBe("23:59");
+
+    // Fallback to raw when stripping removes everything
+    const metaOnly = parseNaturalInput("明天下午3点 !高 #工作", now);
+    expect(metaOnly.title).toBe("明天下午3点 !高 #工作");
+    expect(metaOnly.hasParsedMeta).toBe(true);
+
+    // Idiom safety: bare Chinese numeral without period/minute does not falsely parse as clock time
+    const idiom = parseNaturalInput("整理一点想法", now);
+    expect(idiom.startTime).toBeUndefined();
+    expect(idiom.title).toBe("整理一点想法");
+    expect(idiom.hasParsedMeta).toBe(false);
+  });
+
+  it("I18b: parseNaturalInput preserves non-empty title, bounded HH:MM <= 23:59, and determinism across arbitrary inputs", () => {
+    const now = new Date(2026, 11, 27, 10, 0, 0);
+
+    fc.assert(
+      fc.property(
+        fc.string({ minLength: 1, maxLength: 60 }).filter((s) => s.trim().length > 0),
+        (raw) => {
+          const a = parseNaturalInput(raw, now);
+          const b = parseNaturalInput(raw, now);
+          // Determinism
+          expect(a).toEqual(b);
+          // Non-empty title invariant
+          expect(a.title.length).toBeGreaterThan(0);
+          // Unique tags
+          expect(new Set(a.tags).size).toBe(a.tags.length);
+          // Valid date format if present
+          if (a.dueDate) {
+            expect(a.dueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+            expect(formatDateISO(parseDateISO(a.dueDate))).toBe(a.dueDate);
+          }
+          // Valid time bounds if present
+          if (a.startTime) {
+            expect(a.startTime).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
+            expect(a.endTime).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
+            expect(a.endTime! >= a.startTime).toBe(true);
+            expect(a.endTime! <= "23:59").toBe(true);
+            expect(a.suggestedKind).toBe("event");
+          } else {
+            expect(a.suggestedKind).toBe("task");
+          }
+        }
+      ),
+      { numRuns: 200 }
+    );
+
+    // Targeted boundary sweep across all hours/minutes/durations
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 23 }),
+        fc.integer({ min: 0, max: 59 }),
+        fc.integer({ min: 1, max: 600 }),
+        (h, m, dur) => {
+          const hhmm = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+          const res = parseNaturalInput(`今天 ${hhmm} 深度工作 ${dur}分钟`, now);
+          expect(res.startTime).toBe(hhmm);
+          expect(res.endTime).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
+          expect(res.endTime! >= res.startTime!).toBe(true);
+          expect(res.endTime! <= "23:59").toBe(true);
+          expect(res.title).toBe("深度工作");
+        }
+      ),
+      { numRuns: 200 }
+    );
+  });
+
+  // I19: Weekly Review aggregation & structured NoteBlock generation
+  it("I19: buildWeeklyReview aggregates current/last week metrics accurately and formatWeeklyReviewBlocks emits structured blocks", () => {
+    const now = new Date(2026, 11, 27, 15, 0, 0); // Sun 2026-12-27 -> week: 2026-12-21..2026-12-27
+    const ws: WorkspaceSnapshot = {
+      tasks: [
+        { id: "t1", title: "完成 v0.3.0 设计", status: "done", completed: true, priority: "high", dueDate: "2026-12-23", tags: ["产品"], subtasks: [] },
+        { id: "t2", title: "修复测试", status: "done", completed: true, priority: "medium", dueDate: "2026-12-26", tags: [], subtasks: [] },
+        { id: "t3", title: "写文档", status: "todo", completed: false, priority: "low", dueDate: "2026-12-27", tags: [], subtasks: [] },
+        { id: "t4", title: "上周任务", status: "done", completed: true, priority: "high", dueDate: "2026-12-18", tags: ["回顾"], subtasks: [] },
+      ],
+      events: [
+        { id: "e1", title: "周会", date: "2026-12-22", startTime: "10:00", endTime: "11:30", color: "indigo", linkedTaskIds: [], linkedNoteIds: [] },
+        { id: "e2", title: "晨会", date: "2026-12-21", startTime: "09:00", endTime: "09:30", color: "emerald", repeat: "weekdays", linkedTaskIds: [], linkedNoteIds: [] },
+        { id: "e3", title: "上周评审", date: "2026-12-16", startTime: "14:00", endTime: "15:00", color: "amber", linkedTaskIds: [], linkedNoteIds: [] },
+      ],
+      habits: [
+        { id: "h1", name: "阅读", color: "emerald", completedDates: ["2026-12-18", "2026-12-19", "2026-12-21", "2026-12-22", "2026-12-23"] },
+      ],
+      notes: [
+        { id: "n1", icon: "📝", title: "架构笔记", updatedAt: "2026-12-24", blocks: [] },
+        { id: "n2", icon: "📘", title: "上周记录", updatedAt: "2026-12-15", blocks: [] },
+      ],
+    };
+
+    const current = buildWeeklyReview(ws, 0, now);
+    expect(current.weekStart).toBe("2026-12-21");
+    expect(current.weekEnd).toBe("2026-12-27");
+    expect(current.completedTasksCount).toBe(2);
+    expect(current.totalTasksCount).toBe(3);
+    expect(current.taskCompletionRate).toBe(67);
+    // 1 single event (90m) + 5 weekday standups (5 * 30m = 150m) = 6 events, 240m
+    expect(current.eventCount).toBe(6);
+    expect(current.totalEventMinutes).toBe(240);
+    expect(current.habitCheckins).toBe(3);
+    expect(current.habitCompletionRate).toBe(43);
+    expect(current.bestHabitStreak).toBe(3);
+    expect(current.notesCount).toBe(1);
+    expect(current.notes[0].title).toBe("架构笔记");
+
+    const last = buildWeeklyReview(ws, -1, now);
+    expect(last.weekStart).toBe("2026-12-14");
+    expect(last.weekEnd).toBe("2026-12-20");
+    expect(last.completedTasksCount).toBe(1);
+    expect(last.taskCompletionRate).toBe(100);
+    expect(last.eventCount).toBe(1);
+    expect(last.totalEventMinutes).toBe(60);
+    expect(last.habitCheckins).toBe(2);
+    expect(last.notesCount).toBe(1);
+    expect(last.notes[0].title).toBe("上周记录");
+
+    for (const locale of ["zh-CN", "en-US"] as const) {
+      const blocks = formatWeeklyReviewBlocks(current, locale);
+      expect(blocks.some((b) => b.blockType === "h1")).toBe(true);
+      expect(blocks.some((b) => b.blockType === "callout")).toBe(true);
+      expect(blocks.some((b) => b.blockType === "h2")).toBe(true);
+      expect(blocks.some((b) => b.blockType === "todo" && b.checked === true)).toBe(true);
+      for (const b of blocks) {
+        if (b.blockType !== "divider") {
+          expect(b.content.trim().length).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it("I19b: buildWeeklyReview invariants hold over arbitrary WorkspaceSnapshots and week offsets", () => {
+    const now = new Date(2026, 11, 27, 12, 0, 0);
+    fc.assert(
+      fc.property(arbSnapshot, fc.integer({ min: -4, max: 1 }), (snap, offset) => {
+        const summary = buildWeeklyReview(snap, offset, now);
+        expect(summary.weekDates.length).toBe(7);
+        expect(parseDateISO(summary.weekStart).getDay()).toBe(1); // Monday
+        expect(parseDateISO(summary.weekEnd).getDay()).toBe(0); // Sunday
+        expect(summary.completedTasksCount).toBe(summary.completedTasks.length);
+        expect(summary.completedTasksCount).toBeLessThanOrEqual(summary.totalTasksCount);
+        expect(summary.taskCompletionRate).toBeGreaterThanOrEqual(0);
+        expect(summary.taskCompletionRate).toBeLessThanOrEqual(100);
+        expect(summary.habitCompletionRate).toBeGreaterThanOrEqual(0);
+        expect(summary.habitCompletionRate).toBeLessThanOrEqual(100);
+        expect(summary.totalEventMinutes).toBeGreaterThanOrEqual(0);
+        expect(summary.eventCount).toBe(summary.events.length);
+        expect(summary.notesCount).toBe(summary.notes.length);
+
+        const blocks = formatWeeklyReviewBlocks(summary, "zh-CN");
+        expect(blocks.length).toBeGreaterThanOrEqual(5);
+        for (const b of blocks) {
+          if (b.blockType !== "divider") {
+            expect(b.content.length).toBeGreaterThan(0);
+          }
+        }
+      }),
+      { numRuns: 120 }
+    );
+  });
+
+  // I20: RFC 5545 iCal Subscription Parser (icalParser)
+  it("I20: parseIcalEvents unfolds lines, handles all-day/local/UTC dates, extracts meeting URLs, ignores VALARM, and is idempotent", () => {
+    const sub = { id: "work-cal", name: "工作订阅", color: "emerald" as const };
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:evt-utc-001@example.com",
+      "SUMMARY:产品架构评审\\, 第一",
+      " 阶段",
+      "DTSTART:20261228T063000Z",
+      "DTEND:20261228T074500Z",
+      "DESCRIPTION:请提前看文档\\n飞书会议链接：https://vc.feishu.cn/j/123456789。",
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "SUMMARY:Alarm Should Not Overwrite",
+      "DESCRIPTION:Alarm body",
+      "END:VALARM",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:evt-allday-002",
+      "SUMMARY:团队团建日",
+      "DTSTART;VALUE=DATE:20261229",
+      "DTEND;VALUE=DATE:20261230",
+      "LOCATION:https://meeting.tencent.com/dm/abc123",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:evt-local-003",
+      "SUMMARY:深夜发布窗口",
+      "DTSTART:20261230T233000",
+      "DTEND:20261231T010000",
+      "URL:https://meet.google.com/abc-defg-hij",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+
+    const first = parseIcalEvents(ics, sub);
+    const second = parseIcalEvents(ics, sub);
+    // Strict idempotence on repeated syncs
+    expect(second).toEqual(first);
+    expect(first.length).toBe(3);
+
+    // 1. Folded summary + UTC -> local conversion + Feishu link + VALARM ignored
+    const expectedUtcStart = new Date(Date.UTC(2026, 11, 28, 6, 30, 0));
+    const expectedUtcEnd = new Date(Date.UTC(2026, 11, 28, 7, 45, 0));
+    const fmtLocalTime = (d: Date) =>
+      `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+
+    expect(first[0].title).toBe("产品架构评审, 第一阶段");
+    expect(first[0].date).toBe(formatDateISO(expectedUtcStart));
+    expect(first[0].startTime).toBe(fmtLocalTime(expectedUtcStart));
+    if (formatDateISO(expectedUtcEnd) === formatDateISO(expectedUtcStart)) {
+      expect(first[0].endTime).toBe(fmtLocalTime(expectedUtcEnd));
+    }
+    expect(first[0].meetingUrl).toBe("https://vc.feishu.cn/j/123456789");
+    expect(first[0].id.startsWith("ical-work-cal-")).toBe(true);
+    expect(first[0].external).toEqual({
+      provider: "ical",
+      externalId: "work-cal:evt-utc-001@example.com",
+      label: "工作订阅",
+      url: "https://vc.feishu.cn/j/123456789",
+    });
+
+    // 2. All-day date + Tencent meeting URL in LOCATION
+    expect(first[1].title).toBe("团队团建日");
+    expect(first[1].date).toBe("2026-12-29");
+    expect(first[1].startTime).toBe("09:00");
+    expect(first[1].endTime).toBe("10:00");
+    expect(first[1].meetingUrl).toBe("https://meeting.tencent.com/dm/abc123");
+
+    // 3. Cross-midnight local event clamped cleanly to 23:59 + URL property
+    expect(first[2].title).toBe("深夜发布窗口");
+    expect(first[2].date).toBe("2026-12-30");
+    expect(first[2].startTime).toBe("23:30");
+    expect(first[2].endTime).toBe("23:59");
+    expect(first[2].meetingUrl).toBe("https://meet.google.com/abc-defg-hij");
+  });
+
+  it("I20b: parseIcalEvents satisfies idempotence, deterministic IDs, valid time bounds, and non-empty titles over arbitrary VEVENTs", () => {
+    const sub = { id: "sub_prop", name: "Feed", color: "indigo" as const };
+    const arbVevent = fc.record({
+      uid: fc.stringMatching(/^[A-Za-z0-9._@-]{3,24}$/),
+      title: fc.stringMatching(/^[A-Za-z0-9\u4e00-\u9fa5 _-]{1,24}$/).filter((s) => s.trim().length > 0),
+      date: arbDateISO,
+      startMin: fc.integer({ min: 0, max: 23 * 60 + 50 }),
+      durMin: fc.integer({ min: 5, max: 240 }),
+    });
+
+    fc.assert(
+      fc.property(fc.array(arbVevent, { minLength: 1, maxLength: 10 }), (items) => {
+        const lines = ["BEGIN:VCALENDAR", "VERSION:2.0"];
+        for (const it of items) {
+          const dCompact = it.date.replaceAll("-", "");
+          const sh = Math.floor(it.startMin / 60);
+          const sm = it.startMin % 60;
+          const endM = Math.min(23 * 60 + 59, it.startMin + it.durMin);
+          const eh = Math.floor(endM / 60);
+          const em = endM % 60;
+          const fmtT = (h: number, m: number) => `${String(h).padStart(2, "0")}${String(m).padStart(2, "0")}00`;
+          lines.push(
+            "BEGIN:VEVENT",
+            `UID:${it.uid}`,
+            `SUMMARY:${it.title}`,
+            `DTSTART:${dCompact}T${fmtT(sh, sm)}`,
+            `DTEND:${dCompact}T${fmtT(eh, em)}`,
+            "END:VEVENT"
+          );
+        }
+        lines.push("END:VCALENDAR");
+        const ics = lines.join("\r\n");
+
+        const p1 = parseIcalEvents(ics, sub);
+        const p2 = parseIcalEvents(ics, sub);
+        expect(p2).toEqual(p1);
+
+        const idSet = new Set(p1.map((e) => e.id));
+        expect(idSet.size).toBe(p1.length);
+
+        for (const ev of p1) {
+          expect(ev.id.startsWith("ical-sub_prop-")).toBe(true);
+          expect(ev.title.length).toBeGreaterThan(0);
+          expect(ev.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+          expect(ev.startTime).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
+          expect(ev.endTime).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
+          expect(ev.endTime >= ev.startTime).toBe(true);
+          expect(ev.endTime <= "23:59").toBe(true);
+          expect(ev.external?.provider).toBe("ical");
+          expect(ev.external?.label).toBe("Feed");
+          expect(ev.external?.externalId.startsWith("sub_prop:")).toBe(true);
+        }
+      }),
+      { numRuns: 150 }
     );
   });
 });

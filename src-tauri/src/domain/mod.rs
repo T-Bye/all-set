@@ -84,6 +84,26 @@ pub struct CalendarEvent {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CalendarSubscription {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub color: String,
+    pub enabled: bool,
+    #[serde(default)]
+    pub last_synced_at: Option<String>,
+    #[serde(default)]
+    pub last_error: Option<String>,
+    #[serde(default)]
+    pub updated_at: Option<u64>,
+    #[serde(default)]
+    pub deleted_at: Option<u64>,
+    #[serde(default)]
+    pub device_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct HabitItem {
     pub id: String,
     pub name: String,
@@ -267,6 +287,8 @@ pub struct WorkspaceSnapshot {
     pub prompts: Vec<PromptSnippet>,
     #[serde(default)]
     pub saved_tools: Vec<SavedToolItem>,
+    #[serde(default)]
+    pub calendar_subscriptions: Vec<CalendarSubscription>,
     #[serde(default)]
     pub settings: Option<serde_json::Value>,
 }

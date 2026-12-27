@@ -1,23 +1,25 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { ArrowCircleUp, ArrowCounterClockwise, CornersIn, List, Minus, Moon, Plus, Square, Sun, X } from "@phosphor-icons/react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { ArrowCircleUp, ArrowCounterClockwise, CheckCircle, CornersIn, List, Minus, Moon, Plus, Square, Sun, X } from "@phosphor-icons/react";
 import { AiSpriteIcon } from "@shared/components/UiPrimitives";
 import { Sidebar } from "@app/components/Sidebar";
 import { ReminderToastStack } from "@app/components/ReminderToastStack";
 import { FocusCompleteCard, FocusHeaderPill } from "@app/components/FocusControls";
+import { WelcomeModal } from "@app/components/WelcomeModal";
 import { TodayView } from "@features/today/TodayView";
 import { useWorkspace } from "@shared/stores/useWorkspace";
 import { useReminders } from "@shared/reminders/useReminders";
 import { formatFocusClock, useFocusTimer } from "@shared/focus/useFocusTimer";
 import {
-  checkAppUpdate, closeWindow, getLocalSecrets, isTauriRuntime, isWindowMaximized,
-  listenOpenUpdates, listenQuickCapture, listenTrayNavigate, listenTrayStartFocus,
+  checkAppUpdate, clipWebpageUrl, closeWindow, consumePendingDeepLink, getLocalSecrets, isTauriRuntime, isWindowMaximized,
+  listenDeepLink, listenOpenUpdates, listenQuickCapture, listenTrayNavigate, listenTrayStartFocus,
   minimizeWindow, runCloudSync, runFolderSync, runWebdavSync, setCloseToTray,
   toggleMaximizeWindow, updateTrayStatus, type AppUpdateInfo,
 } from "@shared/api/tauriBridge";
 import type { I18nKey } from "@shared/i18n";
-import type { NavTab } from "@shared/types/workspace";
+import type { NavTab, NoteBlock } from "@shared/types/workspace";
 import type { VaultTab } from "@features/vault/VaultView";
-import { getTodayISO } from "@shared/utils/date";
+import { createId, getTodayISO } from "@shared/utils/date";
+import { parseNaturalInput } from "@shared/utils/naturalInput";
 import { eventOccursOnDate, selectTodayTasks } from "@shared/utils/recurrence";
 
 // Code-split secondary views for faster initial startup & smaller main chunk
@@ -50,7 +52,23 @@ export default function App() {
   const [updateBanner, setUpdateBanner] = useState<AppUpdateInfo | null>(null);
   const [settingsTab, setSettingsTab] = useState<"appearance" | "reminders" | "ai_mcp" | "sync_data" | "about">("appearance");
   const [maximized, setMaximized] = useState(false);
+  const [appToast, setAppToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const lastDeepLinkRef = useRef<{ url: string; at: number }>({ url: "", at: 0 });
   const isDesktop = isTauriRuntime();
+
+  const showAppToast = useCallback((msg: string) => {
+    setAppToast(msg);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setAppToast(null);
+    }, 3400);
+  }, []);
+
+  useEffect(() => () => {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (!isDesktop) return;
@@ -162,6 +180,153 @@ export default function App() {
     }
     setActiveTab(tab);
   };
+
+  const handleDeepLink = useCallback(async (rawUrl: string) => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return;
+    const nowMs = Date.now();
+    if (lastDeepLinkRef.current.url === trimmed && nowMs - lastDeepLinkRef.current.at < 2000) return;
+    lastDeepLinkRef.current = { url: trimmed, at: nowMs };
+
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      return;
+    }
+    if (parsed.protocol.toLowerCase() !== "allset:") return;
+
+    const isZh = store.locale === "zh-CN";
+    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, "")).toLowerCase();
+    const params = parsed.searchParams;
+
+    if (action === "clip") {
+      const targetUrl = (params.get("url") ?? "").trim();
+      if (!targetUrl) return;
+      const titleParam = (params.get("title") ?? "").trim();
+      const target = (params.get("target") ?? "note").trim().toLowerCase();
+      if (target === "bookmark") {
+        const bm = store.addBookmark({
+          title: titleParam,
+          url: targetUrl,
+          category: isZh ? "浏览器剪藏" : "Web Clips",
+          pinned: false,
+        });
+        setVaultInitialTab("bookmarks");
+        setActiveTab("vault");
+        showAppToast(isZh ? `已收藏网站「${bm.title}」` : `Saved bookmark "${bm.title}"`);
+        return;
+      }
+      let pageUrl = targetUrl;
+      let finalTitle = titleParam || targetUrl;
+      let description = "";
+      let paragraphs: string[] = [];
+      try {
+        const clipped = await clipWebpageUrl(targetUrl);
+        pageUrl = clipped.page.url || targetUrl;
+        finalTitle = titleParam || clipped.page.title || pageUrl;
+        description = clipped.page.description ?? "";
+        paragraphs = clipped.page.paragraphs ?? [];
+      } catch {
+        // Fallback to clean link-only note when fetching fails
+      }
+      const blocks: NoteBlock[] = [
+        { id: createId("b"), blockType: "h1", content: finalTitle },
+        { id: createId("b"), blockType: "callout", content: `${isZh ? "网页来源" : "Source"}：[${pageUrl}](${pageUrl}) · ${getTodayISO()}` },
+        ...(description ? [{ id: createId("b"), blockType: "quote" as const, content: description }] : []),
+        ...paragraphs.map((p) => ({ id: createId("b"), blockType: "paragraph" as const, content: p })),
+        { id: createId("b"), blockType: "todo", content: isZh ? "整理网页重点并跟进下一步行动" : "Review clipped highlights", checked: false },
+      ];
+      const created = store.createNoteWithBlocks(finalTitle, "🌐", blocks, pageUrl);
+      setActiveNoteId(created.id);
+      setActiveTab("notes");
+      showAppToast(isZh ? `已剪藏为笔记「${created.title}」` : `Clipped to note "${created.title}"`);
+      return;
+    }
+
+    if (action === "task") {
+      const rawTitle = (params.get("title") ?? params.get("text") ?? params.get("q") ?? "").trim();
+      if (!rawTitle) {
+        setLauncherOpen(true);
+        return;
+      }
+      const parsedNl = parseNaturalInput(rawTitle);
+      if (parsedNl.suggestedKind === "event" && parsedNl.startTime && parsedNl.endTime) {
+        store.addEvent({
+          title: parsedNl.title,
+          date: parsedNl.dueDate ?? getTodayISO(),
+          startTime: parsedNl.startTime,
+          endTime: parsedNl.endTime,
+          color: parsedNl.priority === "high" ? "rose" : "indigo",
+          linkedTaskIds: [],
+          linkedNoteIds: [],
+        });
+        setActiveTab("today");
+        showAppToast(isZh ? `已排入日程「${parsedNl.title}」(${parsedNl.startTime})` : `Scheduled "${parsedNl.title}" (${parsedNl.startTime})`);
+      } else {
+        store.addTask({
+          title: parsedNl.title,
+          dueDate: parsedNl.dueDate ?? getTodayISO(),
+          scheduledTime: parsedNl.startTime,
+          priority: parsedNl.priority ?? "medium",
+          tags: parsedNl.tags.length > 0 ? parsedNl.tags : undefined,
+        });
+        setActiveTab("today");
+        showAppToast(isZh ? `已记下待办「${parsedNl.title}」` : `Added task "${parsedNl.title}"`);
+      }
+      return;
+    }
+
+    if (action === "quick") {
+      setLauncherOpen(true);
+      return;
+    }
+
+    const viewCandidate = (action === "open" ? (params.get("view") ?? params.get("tab") ?? "") : action).trim().toLowerCase();
+    const validTabs: NavTab[] = ["today", "calendar", "tasks", "habits", "notes", "rss", "vault", "settings"];
+    if (validTabs.includes(viewCandidate as NavTab)) {
+      const targetTab = viewCandidate as NavTab;
+      if (targetTab === "rss") {
+        setVaultInitialTab("rss");
+        setActiveTab("vault");
+      } else {
+        if (targetTab === "vault") setVaultInitialTab("bookmarks");
+        setActiveTab(targetTab);
+      }
+    }
+  }, [store, showAppToast]);
+
+  const deepLinkHandlerRef = useRef(handleDeepLink);
+  deepLinkHandlerRef.current = handleDeepLink;
+
+  useEffect(() => {
+    if (!store.ready) return;
+    let unlisten: (() => void) | undefined;
+    void consumePendingDeepLink().then((url) => {
+      if (url) void deepLinkHandlerRef.current(url);
+    });
+    void listenDeepLink((url) => {
+      void deepLinkHandlerRef.current(url);
+    }).then((fn) => { unlisten = fn; });
+    return () => { unlisten?.(); };
+  }, [store.ready]);
+
+  const syncSubsRef = useRef(store.syncAllCalendarSubscriptions);
+  syncSubsRef.current = store.syncAllCalendarSubscriptions;
+
+  useEffect(() => {
+    if (!store.ready) return;
+    const initialTimer = window.setTimeout(() => {
+      void syncSubsRef.current();
+    }, 5000);
+    const interval = window.setInterval(() => {
+      void syncSubsRef.current();
+    }, 15 * 60_000);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(interval);
+    };
+  }, [store.ready]);
   const handleOpenNote = (noteId: string) => { setActiveNoteId(noteId); setActiveTab("notes"); };
   const handleQuickAdd = () => {
     if (!quickTaskInput.trim()) return;
@@ -342,6 +507,22 @@ export default function App() {
         <Suspense fallback={null}>
           <AiDrawer open={aiOpen} onClose={() => setAiOpen(false)} store={store} onOpenSettings={() => { setAiOpen(false); handleNavigate("settings"); }} onNavigate={handleNavigate} onOpenNote={handleOpenNote} />
         </Suspense>
+      )}
+
+      {store.ready && store.workspace.settings?.onboardingCompleted === false && (
+        <WelcomeModal
+          locale={store.locale}
+          onStartWithSample={() => store.completeOnboarding("sample")}
+          onStartBlank={() => store.completeOnboarding("blank")}
+        />
+      )}
+
+      {appToast && !store.undoNotice && (
+        <div data-testid="app-toast" className="as-sheet fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-xs font-medium" style={{ boxShadow: "var(--as-shadow-float)" }}>
+          <CheckCircle className="h-3.5 w-3.5 shrink-0" weight="duotone" style={{ color: "var(--as-sage)" }} />
+          <span style={{ color: "var(--as-ink)" }}>{appToast}</span>
+          <button type="button" onClick={() => setAppToast(null)} className="as-icon-btn rounded-full p-0.5"><X className="h-3 w-3" /></button>
+        </div>
       )}
 
       {store.undoNotice && (
